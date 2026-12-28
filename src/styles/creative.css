@@ -78,6 +78,7 @@ main { container-type: inline-size; }
 .go { position: relative; width: min(12.25rem, 100%); padding: 0; overflow: hidden; transition: width .5s var(--out), height .5s var(--out), margin .5s var(--out), border-radius .5s var(--out), background-color .3s; }
 .go span { transition: opacity .15s, visibility .15s; }
 .go i { display: none; position: absolute; inset: 0; background: var(--i); transform-origin: 0 0; }
+.who { display: none; }
 .tally { display: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* A round: Play becomes the time bar. Its margins make up for the height it loses, so the words' row keeps its size. */
@@ -92,7 +93,10 @@ main { container-type: inline-size; }
 
 /* The result takes the room between the bar and the words, and the glass gives way first */
 [data-phase='over'] { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); padding-top: var(--bar); }
-[data-phase='over'] :is(.name, .dot, .hint) { visibility: hidden; }
+[data-phase='over'] :is(.name, .dot) { visibility: hidden; }
+[data-phase='over'] .hint { display: none; }
+[data-phase='over'] .who { display: inline; }
+[data-phase='over'] .role { text-transform: lowercase; }
 [data-phase='over'] .foot { position: relative; bottom: 0; margin-bottom: clamp(20px, 4vh, 40px); }
 .result { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
 .result p { font-size: clamp(1.25rem, 2.2vw, 1.75rem); font-weight: 600; }
@@ -257,6 +261,14 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
   [data-phase='playing'] .foot { display: grid; grid-template-columns: minmax(0, 1fr); }
   [data-phase='playing'] .foot > * { grid-area: 1 / 1; justify-self: start; }
   [data-phase='playing'] .go { margin-left: calc(100% - min(46cqw, 520px)); }
+}
+/* On upright phones the hint keeps its place on the result, so the words stay where they were. With large text the name makes the
+   first line one line longer, and it takes that from the hint's room. 16.25rem is how wide the line is. */
+@media (max-width: 760px) and (min-height: 520px) {
+  [data-phase='over'] .hint { display: block; visibility: hidden; }
+  @container (max-width: calc(16.25rem + 32px)) {
+    [data-phase='over'] [data-line] { margin-bottom: -1.25em; }
+  }
 }
 /* Large text leaves no room for both */
 @media (max-width: 19em) and (min-height: 520px), (max-width: 19em) and (orientation: portrait) {

@@ -7,7 +7,7 @@ const lines = site.greeting.slice(1);
 const screens = [[1366, 650], [360, 740], [320, 568], [740, 360]] as const;
 const moreScreens = [
   ...screens, [1366, 768], [1366, 540], [1920, 1080], [2560, 1300], [1024, 640], [768, 1024], [844, 390], [320, 454],
-  [341, 162], [320, 256], [480, 322], [568, 232], [640, 300], [274, 720],
+  [341, 162], [320, 256], [480, 322], [500, 360], [568, 232], [640, 300], [274, 720],
 ] as const;
 
 const hero = (page: Page) => page.locator('#henry');
@@ -686,7 +686,7 @@ test.describe('the result', () => {
     }
   });
 
-  for (const [width, height, percent] of [[360, 740, 200], [320, 568, 200], [740, 360, 200], [1366, 650, 200], [360, 740, 150], [768, 1024, 200]] as const) {
+  for (const [width, height, percent] of [[360, 740, 200], [320, 568, 200], [740, 360, 200], [1366, 650, 200], [360, 740, 150], [768, 1024, 200], [740, 360, 150], [844, 390, 175], [840, 640, 125]] as const) {
     test(`fits at ${percent}% text on ${width} × ${height}`, async ({ page, context, browserName }) => {
       test.skip(browserName !== 'chromium', 'only Chromium lets a test change the text size setting');
       const browser = await context.newCDPSession(page);
@@ -704,6 +704,136 @@ test.describe('the result', () => {
       await expectTidy(page, pieces, 5, 'on the result');
     });
   }
+});
+
+test.describe('the name on the result', () => {
+  const school = 'Data science and CS at U of T';
+  const usual = `Software developer ${school}`;
+  const named = `Henry Koh, software developer ${school}`;
+  const words = (page: Page) => page.locator('[data-line]');
+  const expectWords = (page: Page, text: string) => expect(words(page)).toHaveText(text, { useInnerText: true });
+  const finish = async (page: Page) => {
+    await dot(page).dispatchEvent('click', { detail: 1 });
+    await page.clock.runFor(15_000);
+    await expectPhase(page, 'over');
+  };
+  const top = (page: Page) => page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+
+  test('shows while the letters are away, and only then', async ({ page }) => {
+    test.setTimeout(60_000); // the test clock is slow in WebKit
+    await openWithClock(page);
+    await expectWords(page, usual);
+    await dot(page).dispatchEvent('click', { detail: 1 });
+    await expectPhase(page, 'playing');
+    await expect(words(page)).toBeHidden();
+    await page.clock.runFor(15_000);
+    await expectPhase(page, 'over');
+    await expect(words(page)).toBeVisible();
+    await expectWords(page, named);
+
+    // Play again, and leave in the middle of it
+    await page.clock.runFor(600);
+    await play(page).click();
+    await expectPhase(page, 'playing');
+    await expect(words(page)).toBeHidden();
+    await page.locator('#work').scrollIntoViewIfNeeded();
+    await expectPhase(page, 'ready');
+    await top(page);
+    await expectReady(page);
+    await expectWords(page, usual);
+  });
+
+  test('goes once the result has been left', async ({ page }) => {
+    test.setTimeout(90_000); // the test clock is slow in WebKit
+    await openWithClock(page);
+    await finish(page);
+    await expectWords(page, named);
+    await page.locator('#work').scrollIntoViewIfNeeded();
+    await expectPhase(page, 'ready');
+    await top(page);
+    await expectWords(page, usual);
+
+    await finish(page);
+    await expectWords(page, named);
+    await page.goto('/projects/precision-arena/');
+    await page.goBack();
+    await expectReady(page);
+    await expectWords(page, usual);
+  });
+
+  test('is still there after a look at another tab, until a new round', async ({ page }) => {
+    test.setTimeout(60_000); // the test clock is slow in WebKit
+    await openWithClock(page);
+    await finish(page);
+    const hide = (hidden: boolean) => page.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await hide(true);
+    await hide(false);
+    // Only a round stops when the tab is hidden, so the result is still up
+    await expectPhase(page, 'over');
+    await expectWords(page, named);
+    await page.clock.runFor(600);
+    await play(page).click();
+    await expectPhase(page, 'playing');
+    await hide(true);
+    await expectReady(page);
+    await expectWords(page, usual);
+  });
+
+  test('is not announced, and adds no heading', async ({ page }) => {
+    await openWithClock(page);
+    await finish(page);
+    await expectWords(page, named);
+    expect(await words(page).evaluate((el) => el.closest('[aria-live], [role=status], [role=alert], [role=log]'))).toBeNull();
+    await expect(status(page)).toHaveText('No shots taken');
+    await expect(hero(page).getByRole('heading')).toHaveCount(1);
+    await expect(hero(page).getByRole('heading')).toHaveAccessibleName('Henry');
+  });
+
+  /** The words begin where they did, and the foot is as tall as it was, so the result has the same room */
+  async function expectSameRoom(page: Page, when: string, lineCount?: number) {
+    const measure = () => page.evaluate(() => {
+      const [line, foot, go] = ['[data-line]', '.foot', '[data-go]'].map((selector) => document.querySelector<HTMLElement>(selector)!) as [HTMLElement, HTMLElement, HTMLElement];
+      return { words: line.offsetTop, foot: foot.offsetHeight, play: go.offsetHeight, lines: Math.round(line.offsetHeight / parseFloat(getComputedStyle(line).lineHeight)) };
+    });
+    const { lines: _, ...before } = await measure();
+    await finish(page);
+    await expectWords(page, named);
+    // Once Play has grown back
+    await expect.poll(measure, when).toMatchObject(before);
+    if (lineCount) expect((await measure()).lines, when).toBe(lineCount);
+  }
+
+  test('takes no more room', async ({ page }) => {
+    test.setTimeout(120_000); // the test clock is slow in WebKit
+    await page.clock.install();
+    for (const [width, height] of [...screens, [1366, 768], [1024, 640], [768, 1024], [480, 322], [844, 390]] as const) {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      await expectSameRoom(page, `${width} × ${height}`, 2);
+    }
+  });
+
+  for (const [width, height] of [[360, 740], [320, 568]] as const) {
+    test(`takes no more room at 200% text on ${width} × ${height}`, async ({ page, context, browserName }) => {
+      test.skip(browserName !== 'chromium', 'only Chromium lets a test change the text size setting');
+      const browser = await context.newCDPSession(page);
+      await browser.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+      await page.setViewportSize({ width, height });
+      await openWithClock(page);
+      await expectSameRoom(page, `${width} × ${height}`);
+    });
+  }
+
+  test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+    test('the words are the usual ones', async ({ page }) => {
+      await page.goto('/creative/');
+      await expectWords(page, usual);
+    });
+  });
 });
 
 test.describe('always comes back', () => {

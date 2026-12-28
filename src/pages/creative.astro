@@ -71,7 +71,8 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
         <a href="/projects/precision-arena/">See the real game</a>
       </div>
       <div class="foot gut">
-        <p data-line>{role}<br />{school}</p>
+        {/* On the result the big letters are away, so the styles show the name here */}
+        <p data-line><span class="who">{site.name}, </span><span class="role">{role}</span><br />{school}</p>
         <p class="tally" data-tally></p>
         <p class="hint needs-js" data-hint><span>Throw the letters. <br /></span>Hit the dot.</p>
         <button type="button" class="go needs-js" data-go><i aria-hidden="true"></i><span>Play, 15 seconds</span></button>
