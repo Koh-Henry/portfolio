@@ -305,8 +305,7 @@ test.describe('throwing letters', () => {
     await page.keyboard.press('ControlOrMeta+a');
     await throwLetter(page, 1, 260, 40);
     const [, thrown] = await places(page);
-    await page.waitForTimeout(120);
-    expect((await places(page))[1]!.left).not.toBe(thrown!.left);
+    await expect.poll(async () => (await places(page))[1]!.left).not.toBe(thrown!.left);
     expect(await page.evaluate(() => getSelection()!.toString())).not.toContain('HENRY');
   });
 

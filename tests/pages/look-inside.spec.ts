@@ -16,6 +16,20 @@ async function open(page: Page, index = 0) {
   await hasPicture(page);
 }
 
+/** Stops the page's clock. From then on only the test moves it, so a slow computer changes nothing. */
+const stopClock = async (page: Page) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000);
+async function openStopped(page: Page, index = 0) {
+  await page.clock.install();
+  await open(page, index);
+  await stopClock(page);
+}
+/** Runs the stopped clock until the slab gets there. Firefox has the picture ready in its own time, whatever the clock says. */
+const runTo = (page: Page, state: 'open' | 'parting' | 'closed') =>
+  expect.poll(async () => {
+    await page.clock.runFor(16);
+    return slab(page).getAttribute('data-inside');
+  }, { intervals: [10] }).toBe(state);
+
 const twoFrames = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
 /** Scrolls to a place among the projects: 1.5 is halfway from the second to the third */
@@ -56,19 +70,16 @@ const look = (page: Page) =>
     };
   });
 
-/** The slab, the button and its name all agree, on the right project */
-async function expectClosed(page: Page, when = 'closed') {
-  await expect(slab(page), when).toHaveAttribute('data-inside', 'closed');
-  const { project, others, ...now } = await look(page);
-  expect(now, when).toEqual({ inside: 'closed', picture: project, drawing: '', canvas: 0, says: 'Look inside | Look inside it' });
-  expect(new Set(others), when).toEqual(new Set(['Look inside']));
+/** The slab, the button and its name all agree, on the right project. All in one look, or a frame could come in between. */
+async function expectState(page: Page, when: string, expected: { inside: string; picture: string; drawing: string; says: string }) {
+  await expect.poll(async () => {
+    const { project, others, ...now } = await look(page);
+    const nameOf = (id: string) => (id === project ? 'its own' : id);
+    return { ...now, picture: nameOf(now.picture), drawing: nameOf(now.drawing), others: [...new Set(others)] };
+  }, { message: when, intervals: [50, 100, 250] }).toEqual({ ...expected, canvas: 0, others: ['Look inside'] });
 }
-async function expectOpen(page: Page, when = 'open') {
-  await expect(slab(page), when).toHaveAttribute('data-inside', 'open', { timeout: 1_200 });
-  const { project, others, ...now } = await look(page);
-  expect(now, when).toEqual({ inside: 'open', picture: '', drawing: project, canvas: 0, says: 'Close | Close it' });
-  expect(new Set(others), when).toEqual(new Set(['Look inside']));
-}
+const expectClosed = (page: Page, when = 'closed') => expectState(page, when, { inside: 'closed', picture: 'its own', drawing: '', says: 'Look inside | Look inside it' });
+const expectOpen = (page: Page, when = 'open') => expectState(page, when, { inside: 'open', picture: '', drawing: 'its own', says: 'Close | Close it' });
 
 /** Notes every state the slab goes through from now on, and what shows in each */
 const watch = (page: Page) =>
@@ -81,6 +92,13 @@ const watch = (page: Page) =>
     Object.assign(window, { states });
   });
 const statesOf = (page: Page) => page.evaluate(() => (window as unknown as { states: string[] }).states);
+
+/** The picture parts, however soon it closes over again */
+async function expectToPart(page: Page, act: () => Promise<unknown>) {
+  await watch(page);
+  await act();
+  await expect.poll(() => statesOf(page)).toContain('parting');
+}
 
 /** One event of a finger, a pen or a mouse, on whatever is at that place of the slab: 0.5, 0.5 is its middle */
 const point = (page: Page, type: string, { x = 0.5, y = 0.5, pointerType = 'touch', pointerId = 5, isPrimary = true, by = 0 } = {}) =>
@@ -108,15 +126,18 @@ async function phoneWith(browser: Browser, baseURL: string | undefined, options 
 }
 
 test('"Look inside" opens and closes', async ({ page }) => {
-  await open(page);
+  await openStopped(page);
   await expectClosed(page);
   await watch(page);
   await button(page).click();
-  await page.waitForTimeout(1_200);
+  await runTo(page, 'parting');
+  await runTo(page, 'open');
   await expectOpen(page);
   await expect(page.getByRole('button', { name: 'Close PrecisionArena' })).toHaveText('Close');
   await expect(page.getByRole('button', { name: 'Look inside PrecisionArena' })).toHaveCount(0);
   await button(page).click();
+  await runTo(page, 'parting');
+  await runTo(page, 'closed');
   await expectClosed(page);
   expect(await statesOf(page)).toEqual(['parting', 'open', 'parting', 'closed']);
   // Its name says what it does, so a pressed state would say the opposite
@@ -146,20 +167,12 @@ test.describe('closing', () => {
       for (let at = 3; at < data.length; at += 4) if (data[at] === 255) count++;
       return { share: count / (canvas.width * canvas.height), there: data[(Math.round(canvas.height * y!) * canvas.width + Math.round(canvas.width * x!)) * 4 + 3] };
     }, [x, y]);
-  /** Runs the page's clock until it's open. Firefox gets the picture ready in its own time, whatever the clock says. */
-  const runUntilOpen = (page: Page) =>
-    expect.poll(async () => {
-      await page.clock.runFor(100);
-      return slab(page).getAttribute('data-inside');
-    }, { intervals: [50] }).toBe('open');
 
   test('starts at once and runs back to the bottom, where the button opened it', async ({ page }) => {
-    await page.clock.install();
-    await open(page);
-    await page.clock.pauseAt(Date.now() + 5_000);
+    await openStopped(page);
     const press = () => button(page).evaluate((el: HTMLElement) => el.click());
     await press();
-    await runUntilOpen(page);
+    await runTo(page, 'open');
     await press();
     await page.clock.runFor(34);
     await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
@@ -176,11 +189,9 @@ test.describe('closing', () => {
   });
 
   test('runs back to under the finger that held it open', async ({ page }) => {
-    await page.clock.install();
-    await open(page);
-    await page.clock.pauseAt(Date.now() + 5_000);
+    await openStopped(page);
     await point(page, 'pointerdown', { x: 0.8, y: 0.3 });
-    await runUntilOpen(page);
+    await runTo(page, 'open');
     await point(page, 'pointerup', { x: 0.8, y: 0.3 });
     await page.clock.runFor(300);
     const { share, there } = await whole(page, 0.8, 0.3);
@@ -191,34 +202,37 @@ test.describe('closing', () => {
   });
 });
 
-test.describe('it ends where it should even if animation stalls', () => {
-  test('with the button', async ({ page }) => {
-    await open(page);
-    await page.evaluate(() => Object.assign(window, { requestAnimationFrame: () => 1 }));
+test.describe('it ends where it should within 1.2 seconds even if animation stalls', () => {
+  /** From now on no frame comes, or they do again */
+  const stall = (page: Page, isStalled = true) =>
+    page.evaluate((isStalled) => {
+      const own = window as unknown as { usual?: typeof requestAnimationFrame };
+      own.usual ??= window.requestAnimationFrame;
+      window.requestAnimationFrame = isStalled ? () => 1 : own.usual;
+    }, isStalled);
+
+  test('from the start', async ({ page }) => {
+    await openStopped(page);
+    await stall(page);
     await button(page).click();
+    await page.clock.runFor(1_200);
     await expectOpen(page);
     await button(page).click();
+    await page.clock.runFor(1_200);
     await expectClosed(page);
   });
 
   test('halfway open, and halfway closed', async ({ page }) => {
-    await open(page);
-    // A few frames come, and then no more
-    const stallAfter = (frames: number) =>
-      page.evaluate((frames) => {
-        const usual = Window.prototype.requestAnimationFrame ?? window.requestAnimationFrame;
-        let left = frames;
-        window.requestAnimationFrame = (callback) => (left-- > 0 ? usual.call(window, callback) : 1);
-      }, frames);
-    await page.evaluate(() => Object.assign(Window.prototype, { requestAnimationFrame: window.requestAnimationFrame }));
-    await stallAfter(5);
-    await button(page).click();
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
-    await expectOpen(page);
-    await stallAfter(5);
-    await button(page).click();
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
-    await expectClosed(page);
+    await openStopped(page);
+    for (const expectEnd of [expectOpen, expectClosed]) {
+      await stall(page, false);
+      await button(page).click();
+      await runTo(page, 'parting');
+      await page.clock.runFor(80);
+      await stall(page);
+      await page.clock.runFor(1_100);
+      await expectEnd(page);
+    }
   });
 });
 
@@ -298,13 +312,13 @@ test.describe('the cursor', () => {
   test.skip(({ isMobile }) => isMobile, 'for laptops');
 
   test('parts the picture, and it closes over in about a second', async ({ page }) => {
-    await open(page);
+    await openStopped(page);
     await watch(page);
     await cross(page);
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
+    await runTo(page, 'parting');
     // The picture shows where the holes aren't, so the button doesn't change
     expect(await look(page)).toMatchObject({ picture: '', canvas: 1, drawing: 'precision-arena', says: 'Look inside | Look inside it' });
-    await page.waitForTimeout(2_000);
+    await page.clock.runFor(2_000);
     await expectClosed(page);
     expect(await statesOf(page)).toEqual(['parting', 'closed']);
   });
@@ -322,7 +336,7 @@ test.describe('the cursor', () => {
 
   test('leaves the picture alone while it rests and the page scrolls under it', async ({ page }) => {
     await open(page);
-    await cross(page);
+    await expectToPart(page, () => cross(page));
     await expectClosed(page);
     await watch(page);
     for (let turn = 0; turn < 12; turn++) {
@@ -332,8 +346,7 @@ test.describe('the cursor', () => {
     await page.waitForTimeout(300);
     expect(await statesOf(page)).not.toContain('parting');
     // Some browsers say it moved, though it's still in the same place
-    await point(page, 'pointermove', { pointerType: 'mouse', x: 0.3 });
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
+    await expectToPart(page, () => point(page, 'pointermove', { pointerType: 'mouse', x: 0.3 }));
     await expectClosed(page);
     await watch(page);
     await point(page, 'pointermove', { pointerType: 'mouse', x: 0.3 });
@@ -342,16 +355,14 @@ test.describe('the cursor', () => {
   });
 
   test('parts it all along the way, however fast it goes', async ({ page }) => {
-    await page.clock.install();
-    await open(page);
-    await page.clock.pauseAt(Date.now() + 5_000);
+    await openStopped(page);
     const { x, y, width, height } = (await slab(page).boundingBox())!;
     // In, across and out again before the next frame
     await page.mouse.move(x + width * 0.1, y + height * 0.5);
     await page.mouse.move(x + width * 0.5, y + height * 0.5);
     await page.mouse.move(x + width * 0.9, y + height * 0.5);
     await page.mouse.move(x + width + 40, y + height * 0.5);
-    await page.clock.runFor(40);
+    await runTo(page, 'parting');
     const depths = await page.evaluate(() => {
       const canvas = document.querySelector<HTMLCanvasElement>('[data-liquid]')!;
       const context = canvas.getContext('2d')!;
@@ -363,9 +374,7 @@ test.describe('the cursor', () => {
   });
 
   test('comes in from the other side without a trail from where it left', async ({ page }) => {
-    await page.clock.install();
-    await open(page);
-    await page.clock.pauseAt(Date.now() + 5_000);
+    await openStopped(page);
     const { x, y, width, height } = (await slab(page).boundingBox())!;
     const alpha = (at: number) =>
       page.evaluate((at) => {
@@ -379,7 +388,7 @@ test.describe('the cursor', () => {
     await page.mouse.move(x - 30, y - 10);
     await page.mouse.move(x + width * 0.9, y - 10);
     await page.mouse.move(x + width * 0.9, y + height * 0.5);
-    await page.clock.runFor(40);
+    await runTo(page, 'parting');
     expect(await alpha(0.9)).toBe(0);
     expect(await alpha(0.5)).toBe(255);
 
@@ -394,7 +403,7 @@ test.describe('the cursor', () => {
     await page.clock.runFor(2_000);
     await expectClosed(page);
     await page.mouse.move(x + width * 0.1, y + height * 0.5);
-    await page.clock.runFor(40);
+    await runTo(page, 'parting');
     expect(await alpha(0.1)).toBe(0);
     expect(await alpha(0.8)).toBe(255);
   });
@@ -442,8 +451,7 @@ test.describe('the cursor', () => {
     expect(await statesOf(page)).toEqual([]);
     // If the visitor stays after all, it parts again the next time the cursor comes by
     await page.mouse.move(4, 300);
-    await cross(page);
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
+    await expectToPart(page, () => cross(page));
   });
 
   test('with a key held, a click on the slab does nothing, and Open leaves this page as it is', async ({ page, context }) => {
@@ -474,25 +482,26 @@ test.describe('the cursor', () => {
 test.describe('press and hold', () => {
   for (const pointerType of ['touch', 'pen'])
     test(`opens it from under a ${pointerType}, and letting go closes it`, async ({ page }) => {
-      await open(page);
+      await openStopped(page);
       await watch(page);
       await point(page, 'pointerdown', { pointerType });
-      await page.waitForTimeout(200);
+      await page.clock.runFor(200);
       await expect(button(page)).toHaveText('Close');
+      await runTo(page, 'open');
       await expectOpen(page);
       await page.evaluate((pointerType) => window.dispatchEvent(new PointerEvent('pointerup', { pointerType, pointerId: 5, isPrimary: true })), pointerType);
+      await runTo(page, 'closed');
       await expectClosed(page);
       expect(await statesOf(page)).toEqual(['parting', 'open', 'parting', 'closed']);
     });
 
   test('starts from under the finger', async ({ page }) => {
-    await page.clock.install();
-    await open(page);
-    await page.clock.pauseAt(Date.now() + 5_000);
+    await openStopped(page);
     await point(page, 'pointerdown', { x: 0.85, y: 0.2 });
     await page.clock.runFor(159);
     await expectClosed(page);
-    await page.clock.runFor(120);
+    await runTo(page, 'parting');
+    await page.clock.runFor(100);
     const [under, elsewhere] = await page.evaluate(() => {
       const canvas = document.querySelector<HTMLCanvasElement>('[data-liquid]')!;
       const alpha = (x: number, y: number) => canvas.getContext('2d')!.getImageData(Math.round(canvas.width * x), Math.round(canvas.height * y), 1, 1).data[3];
@@ -502,23 +511,23 @@ test.describe('press and hold', () => {
   });
 
   test("a swipe doesn't open it", async ({ page }) => {
-    await open(page);
+    await openStopped(page);
     await watch(page);
     await point(page, 'pointerdown');
-    await page.waitForTimeout(60);
+    await page.clock.runFor(60);
     await point(page, 'pointercancel');
-    await page.waitForTimeout(400);
+    await page.clock.runFor(400);
     // Slower, or sideways: it moves, but the browser hasn't made anything of it yet
     await point(page, 'pointerdown');
-    await page.waitForTimeout(60);
+    await page.clock.runFor(60);
     await point(page, 'pointermove', { by: -12 });
-    await page.waitForTimeout(400);
+    await page.clock.runFor(400);
     await point(page, 'pointerup');
     // A tap
     await point(page, 'pointerdown');
     await point(page, 'pointerup');
     await point(page, 'click');
-    await page.waitForTimeout(400);
+    await page.clock.runFor(400);
     expect(await statesOf(page)).toEqual([]);
     await expectClosed(page);
     await expect(page).toHaveURL(/\/creative\/$/);
@@ -536,17 +545,18 @@ test.describe('press and hold', () => {
   });
 
   test('a second finger is a pinch', async ({ page }) => {
-    await open(page);
+    await openStopped(page);
     await watch(page);
     const land = () => page.evaluate(() => document.querySelector('.stage h2')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 6, isPrimary: false })));
     await point(page, 'pointerdown');
     await land();
-    await page.waitForTimeout(400);
+    await page.clock.runFor(400);
     expect(await statesOf(page)).toEqual([]);
     await point(page, 'pointerup');
     await point(page, 'pointerdown');
-    await expectOpen(page);
+    await runTo(page, 'open');
     await land();
+    await runTo(page, 'closed');
     await expectClosed(page);
   });
 
@@ -591,10 +601,10 @@ test.describe('press and hold', () => {
     await open(page);
     await point(page, 'pointerdown', { pointerId: 5 });
     await expectOpen(page);
+    await watch(page);
     await point(page, 'pointerdown', { pointerId: 9 });
     // It lets go of the first, and opens again for this one
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
-    await expect(button(page)).toHaveText('Close');
+    await expect.poll(() => statesOf(page)).toEqual(['parting', 'open']);
     await expectOpen(page);
     await point(page, 'pointerup', { pointerId: 9 });
     await expectClosed(page);
@@ -619,23 +629,28 @@ test.describe('with a real finger', () => {
 
   test('a swipe scrolls the page and never opens the slab', async ({ browser, baseURL }) => {
     const { context, page, touch } = await phoneWith(browser, baseURL);
-    await open(page);
+    // The clock says how long each touch lasts, or on a slow computer a swipe would be a hold
+    await openStopped(page);
     await watch(page);
     const { x, y, width, height } = (await slab(page).boundingBox())!;
     const from = { x: x + width / 2, y: y + height / 2 };
     for (const [pause, by] of [[16, -14], [16, 14], [40, -6]] as const) {
-      const before = await page.evaluate(() => scrollY);
+      let before = NaN;
+      // The last swipe may still be rolling out
+      await expect.poll(async () => {
+        const last = before;
+        before = await page.evaluate(() => scrollY);
+        return before - last;
+      }).toBe(0);
       await touch('touchStart', from);
       for (let step = 1; step <= 10; step++) {
         await touch('touchMove', { x: from.x, y: from.y + step * by });
-        await page.waitForTimeout(pause);
+        await page.clock.runFor(pause);
       }
       await touch('touchEnd');
-      const moved = (await page.evaluate(() => scrollY)) - before;
-      expect(Math.sign(moved), `${by} px every ${pause} ms`).toBe(-Math.sign(by));
-      expect(Math.abs(moved)).toBeGreaterThan(20);
+      await expect.poll(async () => ((await page.evaluate(() => scrollY)) - before) * -Math.sign(by), { message: `${by} px every ${pause} ms` }).toBeGreaterThan(20);
     }
-    await page.waitForTimeout(300);
+    await page.clock.runFor(300);
     expect(await statesOf(page)).toEqual([]);
     await context.close();
   });
@@ -665,13 +680,13 @@ test.describe('with a real finger', () => {
     }
     await expectClosed(page, 'scrolled away');
     await touch('touchEnd');
-    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(before + 20);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before + 20);
     await context.close();
   });
 
   test('two fingers zoom', async ({ browser, baseURL }) => {
     const { context, page, touch } = await phoneWith(browser, baseURL);
-    await open(page);
+    await openStopped(page);
     await watch(page);
     const { x, y, width, height } = (await slab(page).boundingBox())!;
     const middle = { x: x + width / 2, y: y + height / 2 };
@@ -680,10 +695,10 @@ test.describe('with a real finger', () => {
     await touch('touchStart', ...fingers(20));
     for (let apart = 24; apart <= 110; apart += 8) {
       await touch('touchMove', ...fingers(apart));
-      await page.waitForTimeout(16);
+      await page.clock.runFor(16);
     }
     await touch('touchEnd');
-    expect(await page.evaluate(() => visualViewport!.scale)).toBeGreaterThan(1.3);
+    await expect.poll(() => page.evaluate(() => visualViewport!.scale)).toBeGreaterThan(1.3);
     expect(await statesOf(page)).toEqual([]);
     await context.close();
   });
@@ -700,8 +715,7 @@ test.describe('with a real finger', () => {
     await page.touchscreen.tap(x + width / 2, y + height / 2);
     await page.waitForTimeout(300);
     await expect(page).toHaveURL(/\/creative\/$/);
-    await cross(page);
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
+    await expectToPart(page, () => cross(page));
     await page.mouse.down();
     await page.mouse.up();
     await expect(page).toHaveURL(/\/projects\/wintrade\/$/);
@@ -753,9 +767,9 @@ test.describe('turning to another project closes it', () => {
 
   test("when it's parted by the cursor", async ({ page, isMobile }) => {
     test.skip(isMobile, 'for laptops');
-    await open(page);
+    await openStopped(page);
     await cross(page);
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
+    await runTo(page, 'parting');
     await goTo(page, 1);
     const { others, ...now } = await look(page);
     expect(now).toEqual({ inside: 'closed', picture: 'login-system', drawing: '', canvas: 0, project: 'login-system', says: 'Look inside | Look inside it' });
@@ -812,18 +826,17 @@ test.describe('when the window changes', () => {
     await page.setViewportSize({ width: 1100, height: 760 });
     await twoFrames(page);
     await cross(page);
-    await twoFrames(page);
-    const [canvas, box] = await page.evaluate(() => {
-      const { width, height } = document.querySelector<HTMLCanvasElement>('[data-liquid]')!;
-      const box = document.querySelector('.slab')!.getBoundingClientRect();
-      return [{ width, height }, { width: box.width * devicePixelRatio, height: box.height * devicePixelRatio }] as const;
-    });
     // It reaches a little past the slab on each side, onto whole pixels
-    for (const side of ['width', 'height'] as const) {
-      expect(canvas[side]).toBeGreaterThanOrEqual(Math.floor(box[side]));
-      expect(canvas[side]).toBeLessThan(box[side] + 2);
-    }
-    await page.waitForTimeout(1_500);
+    const isSharp = () =>
+      page.evaluate(() => {
+        const canvas = document.querySelector<HTMLCanvasElement>('[data-liquid]')!;
+        const box = document.querySelector('.slab')!.getBoundingClientRect();
+        return (['width', 'height'] as const).map((side) => {
+          const pixels = box[side] * devicePixelRatio;
+          return canvas[side] >= Math.floor(pixels) && canvas[side] < pixels + 2;
+        });
+      });
+    await expect.poll(isSharp).toEqual([true, true]);
     await expectClosed(page);
   });
 
@@ -886,16 +899,13 @@ test.describe('the picture', () => {
         await open(page, index);
         expect(await page.evaluate(() => devicePixelRatio)).toBe(scale);
         await page.mouse.move(2, 200);
-        await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+        await stopClock(page);
         await page.clock.runFor(100);
         const before = await pixels();
         const { x, y, width, height } = (await slab(page).boundingBox())!;
         // A hole in the corner. All the rest has to stay as it was.
         await page.mouse.move(x + 3, y + 3);
-        await expect.poll(async () => {
-          await page.clock.runFor(16);
-          return slab(page).getAttribute('data-inside');
-        }).toBe('parting');
+        await runTo(page, 'parting');
         const during = await pixels();
         const { info } = before;
         let changed = 0;
@@ -965,12 +975,12 @@ test('at rest it asks for no frames', async ({ page, isMobile }) => {
   });
   await open(page, 2);
   const frames = () => page.evaluate(() => (window as unknown as { count: { frames: number } }).count.frames);
-  const expectStill = async (when: string) => {
-    const before = await frames();
-    await page.waitForTimeout(400);
-    expect(await frames(), when).toBe(before);
-  };
-  await page.waitForTimeout(300);
+  const expectStill = (when: string) =>
+    expect.poll(async () => {
+      const before = await frames();
+      await page.waitForTimeout(400);
+      return (await frames()) - before;
+    }, { message: when }).toBe(0);
   await expectStill('closed');
   await button(page).click();
   await expectOpen(page);
@@ -980,7 +990,6 @@ test('at rest it asks for no frames', async ({ page, isMobile }) => {
   await expectStill('closed again');
   if (isMobile) return;
   await cross(page);
-  await page.waitForTimeout(1_500);
   await expectStill('with the cursor resting on it');
 });
 
@@ -1005,25 +1014,20 @@ test.describe('with reduced motion', () => {
   });
 
   test('switched on halfway, it goes to the end at once', async ({ page, isMobile }) => {
-    await page.clock.install();
-    await open(page);
-    await page.clock.pauseAt(Date.now() + 5_000);
+    await openStopped(page);
     await button(page).click();
-    await page.clock.runFor(100);
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
+    await runTo(page, 'parting');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expectOpen(page);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await button(page).click();
-    await page.clock.runFor(100);
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
+    await runTo(page, 'parting');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expectClosed(page);
     if (isMobile) return;
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await cross(page);
-    await page.clock.runFor(40);
-    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
+    await runTo(page, 'parting');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expectClosed(page);
   });
