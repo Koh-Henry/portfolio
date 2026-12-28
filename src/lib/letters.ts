@@ -159,7 +159,8 @@ function collide(a: Letter, b: Letter): boolean {
     b.vx += ux * passed;
     b.vy += uy * passed;
     b.spin += passed * spinPerKnock;
-    b.free = Math.max(b.free, pushedFree);
+    // Only by a letter that's flying or held. On their way home, two that changed places would keep each other flying for good.
+    if (a.free || a.held) b.free = Math.max(b.free, pushedFree);
   }
   squash(a, ux, uy, closing);
   squash(b, ux, uy, closing);

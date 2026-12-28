@@ -37,21 +37,22 @@ test('a thrown letter comes home and everything stops', () => {
 });
 
 /**
- * What the approved mockup's own code gives for the same throw, tap, round and random numbers: x, y, angle and squash
- * for each letter. No letter hits a corner here, the one place where this port differs on purpose.
+ * What the approved mockup's own code gives for the same throws, tap, round and random numbers: x, y, angle and squash
+ * for each letter. The port differs on purpose in two places, and this path meets neither: a hit in a corner, and a
+ * push from a letter that has stopped flying.
  */
 const inMockup = {
   colliding: [
-    [158.781, 283.036, -0.078, 0.006], [453.908, 347.069, -0.079, 0.13], [637.312, 249.952, -0.059, 0.13],
-    [906.042, 332.065, 0.029, 0.036], [1167.451, 265.349, 1.306, 0.036],
+    [252.014, 406.493, 0.128, 0.138], [530.267, 315.696, 0.174, 0.043], [791.473, 367.046, 0.668, 0.05],
+    [992.957, 226.876, 0.33, 0.072], [1245.655, 323.917, 0.936, 0.087],
   ],
   comingHome: [
-    [165.237, 298.986, -0.001, 0], [387.34, 294.276, 0.037, 0], [625.484, 305.289, 0.009, 0],
-    [887.28, 295.262, -0.002, 0], [1126.898, 305.719, -0.137, 0],
+    [154.502, 294.349, 0.001, 0], [367.993, 293.094, -0.027, 0], [612.027, 298.157, -0.08, 0],
+    [877.719, 309.414, -0.055, 0], [1122.707, 299.674, 0.03, 0],
   ],
   scattering: [
-    [-186.318, 399.151, -0.078, 0], [80.038, 252.974, -0.399, 0], [257.613, 199.977, -0.173, 0],
-    [573.395, 155.025, -0.791, 0], [771.455, 318.703, -0.492, 0],
+    [-153.305, 256.445, -0.435, 0], [0.587, 191.024, -0.209, 0], [289.309, 172.441, -0.87, 0],
+    [495.673, 365.134, -0.409, 0], [744.032, 260.145, 0.476, 0],
   ],
 };
 
@@ -67,10 +68,10 @@ test('letters move as they do in the mockup', () => {
         expect(value, `${moment}: ${['x', 'y', 'angle', 'squash'][k]} of ${'HENRY'[i]}`).toBeCloseTo(expected[k]!, 2));
     });
 
-  throwLetter(l[1]!, -1_900, 700);
-  throwLetter(l[4]!, 900, -1_300);
-  tapLetter(l[2]!, 600, 340, random);
-  frames(30);
+  throwLetter(l[2]!, 2_100, 900);
+  throwLetter(l[0]!, 1_500, -1_200);
+  tapLetter(l[3]!, 850, 330, random);
+  frames(20);
   expectAsInMockup('colliding');
   frames(60);
   expectAsInMockup('comingHome');
@@ -156,6 +157,24 @@ test.each([
     for (const { angle } of l) worstLean = Math.max(worstLean, Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))));
   }
   expect((worstLean * 180) / Math.PI).toBeLessThanOrEqual(0.2);
+});
+
+test('letters thrown one after another never jam', () => {
+  // On a sideways phone there's little room to pass, so letters that changed places block each other's way home
+  const short = { width: 740, top: 39, bottom: 290 };
+  const homes = [[128, 88], [98, 201], [154, 327], [126, 467], [133, 597]] as const;
+  for (let seed = 0; seed < 150; seed++) {
+    const r = seeded(seed);
+    const l = henry().map((x, i) => ({ ...x, x: homes[i]![1], homeX: homes[i]![1], width: homes[i]![0], y: 158, homeY: 158, height: 165 }));
+    for (let i = 0; i < 8; i++) {
+      throwLetter(l[Math.floor(r() * 5)]!, (r() - 0.5) * 6_400, (r() - 0.5) * 6_400);
+      for (let frame = 0; frame < 15; frame++) step(l, short, 1 / 60, false, r);
+    }
+    let frames = 0;
+    while (step(l, short, 1 / 60, false, r) && frames < 900) frames++;
+    expect(frames, `seconds x 60 to settle, seed ${seed}`).toBeLessThan(600);
+    expectHome(l);
+  }
 });
 
 test('a letter upside down is still moving, and turns upright', () => {
