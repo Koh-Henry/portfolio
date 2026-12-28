@@ -10,6 +10,7 @@
     "dev": "astro dev",
     "build": "astro check && astro build",
     "preview": "astro preview",
+    "images": "node scripts/make-images.mjs",
     "test": "vitest run",
     "test:pages": "playwright test"
   },
