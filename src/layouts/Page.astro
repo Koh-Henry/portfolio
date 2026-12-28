@@ -23,12 +23,57 @@ const { title, description, look } = Astro.props;
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {/* Hold the first paint until the whole page is there, so page transitions never see half of it */}
     <link rel="expect" href="#ready" blocking="render" />
-    <script is:inline>
-      document.documentElement.classList.add('js');
-      // A picture stays hidden until all of it is here. This listens before the first one can arrive, so none is missed.
-      for (const type of ['load', 'error'])
-        document.addEventListener(type, ({ target }) => target.tagName === 'IMG' && target.classList.add('whole'), true);
-    </script>
+    <script is:inline>document.documentElement.classList.add('js');</script>
+    {
+      look === 'formal' && (
+        <script is:inline>
+          // The only thing that shows a hidden picture. It's here so it runs before the first one arrives, and even if no other script does.
+          {
+            const settled = new WeakSet();
+            const secondsOnScreen = new WeakMap();
+
+            const show = (img, isMissing) => {
+              const frame = img.parentElement;
+              const isLate = frame.classList.contains('wait');
+              img.classList.add('shown');
+              frame.classList.remove('wait');
+              if (isMissing) {
+                frame.dataset.words = img.alt;
+                // Safari gives a missing picture no height
+                img.style.aspectRatio = `${img.getAttribute('width')} / ${img.getAttribute('height')}`;
+                return;
+              }
+              delete frame.dataset.words;
+              if (!isLate) return;
+              frame.classList.add('in');
+              setTimeout(() => frame.classList.remove('in'), 700);
+            };
+            const settle = (img, isMissing) => {
+              settled.add(img);
+              show(img, isMissing);
+            };
+
+            for (const type of ['load', 'error'])
+              document.addEventListener(type, ({ target }) => target.matches('.pic img') && settle(target, type === 'error'), true);
+
+            // Firefox and Safari say nothing when loading is cancelled, and Chrome says nothing when pictures are turned off
+            const check = setInterval(() => {
+              const waiting = [...document.querySelectorAll('.pic img')].filter((img) => !settled.has(img));
+              // More pictures may come while the page loads. Safari says "loading" for good if the page itself is cancelled.
+              if (!waiting.length && (document.readyState !== 'loading' || performance.now() > 60_000)) clearInterval(check);
+              for (const img of waiting) {
+                const { top, bottom } = img.parentElement.getBoundingClientRect();
+                const seconds = (secondsOnScreen.get(img) ?? 0) + (bottom > 0 && top < innerHeight);
+                secondsOnScreen.set(img, seconds);
+                if (img.complete) settle(img, true);
+                else if (seconds >= 8 && img.naturalWidth) show(img, false);
+                else if (seconds >= 8) settle(img, true);
+              }
+            }, 1000);
+          }
+        </script>
+      )
+    }
     <Font cssVariable={`--font-${look}`} preload />
     <style is:inline set:html={look === 'formal' ? formalCss : creativeCss}></style>
     <slot name="head" />

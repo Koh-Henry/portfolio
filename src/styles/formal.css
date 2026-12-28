@@ -103,14 +103,16 @@ h2 { font-size: 2rem; line-height: 1.2; letter-spacing: -.015em; font-weight: 40
 .pic { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 6px; background: var(--line); }
 .pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; transition: scale .5s var(--out); }
 .pic[data-focus='center'] img { object-position: center; }
-/* Never half a picture */
-.js .pic img:not(.whole) { opacity: 0; }
+/* Never half a picture, unless the rest is very late */
+.js .pic img:not(.shown) { opacity: 0; }
+/* Not every browser writes out what a missing picture showed, so its frame does */
+.pic[data-words] img { clip-path: inset(50%); }
+.pic[data-words]::before { content: attr(data-words); content: attr(data-words) / ""; position: absolute; inset: 0; padding: 10px 14px; font-size: 1rem; line-height: 1.4; }
 .card:hover .pic img { scale: 1.015; }
 .draw { background: none; color: var(--text); }
 .draw svg { display: block; width: 100%; height: 100%; }
 /* A late picture is uncovered by its own shimmer */
-.wait img, .in img { mask: linear-gradient(105deg, #000 45%, transparent 55%) 100% 0 / 300% 100%; }
-.in img { mask-position: 0 0; animation: uncover .7s linear; }
+.in img { mask: linear-gradient(105deg, #000 45%, transparent 55%) 0 0 / 300% 100%; animation: uncover .7s linear; }
 .in::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 45%, var(--shine) 50%, transparent 55%) 0 0 / 300% 100%; animation: shimmer .7s linear; }
 @keyframes uncover { from { mask-position: 100% 0; } }
 @keyframes shimmer { from { background-position: 100% 0; } }

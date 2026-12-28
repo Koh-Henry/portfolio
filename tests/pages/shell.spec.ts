@@ -67,6 +67,21 @@ test('formal pages wait for no script files', async ({ page }) => {
     expect((await requestsFor(page, path)).filter((url) => url.endsWith('.js'))).toEqual([]);
 });
 
+test('only the formal side watches its pictures', async ({ page }) => {
+  for (const [path, marks] of [['/', 'shown'], ['/creative/', '']] as const) {
+    await page.goto(path);
+    const picture = await page.evaluate(() => {
+      const frame = document.createElement('div');
+      frame.className = 'pic';
+      const img = frame.appendChild(new Image());
+      document.body.append(frame);
+      img.dispatchEvent(new Event('load'));
+      return img.className;
+    });
+    expect(picture, path).toBe(marks);
+  }
+});
+
 test('an unknown address gets a way back', async ({ page }) => {
   const response = await page.goto('/nope/');
   expect(response?.status()).toBe(404);

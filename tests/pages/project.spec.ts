@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const pages = {
   'precision-arena': {
@@ -191,12 +191,89 @@ test.describe('pictures', () => {
       expect(seen.unfinished).toBe(0);
     });
 
-  test("a broken one leaves its words", async ({ page }) => {
-    await page.route('**/*.webp', (route) => route.abort());
-    await page.goto('/projects/precision-arena/');
-    const picture = page.getByRole('img', { name: /An official ranked result/ });
+  // Browsers don't all write out a missing picture's description, so its frame does
+  const saysWhatItWas = async (picture: Locator) => {
     await expect(picture).toHaveCSS('opacity', '1');
     await expect(picture).toHaveCSS('mask-image', 'none');
+    const frame = picture.locator('..');
+    await expect(frame).toHaveAttribute('data-words', (await picture.getAttribute('alt'))!);
+    await expect(frame).not.toHaveClass(/wait/);
+    const { shown, height } = await frame.evaluate((el) => ({
+      shown: getComputedStyle(el, '::before').content,
+      height: el.clientHeight,
+    }));
+    expect(shown).not.toBe('none');
+    expect(height).toBeGreaterThan(100);
+  };
+  /** Keeps every picture waiting. Calling what it returns lets them through. */
+  const holdPictures = async (page: Page) => {
+    let letGo = () => {};
+    const held = new Promise<void>((done) => (letGo = done));
+    await page.route('**/*.webp', async (route) => {
+      await held;
+      // Nobody is waiting for a cancelled one
+      await route.continue().catch(() => {});
+    });
+    return letGo;
+  };
+
+  test('a broken one says what it was', async ({ page }) => {
+    await page.route('**/*.webp', (route) => route.abort());
+    await page.goto('/projects/precision-arena/');
+    await saysWhatItWas(page.getByRole('img', { name: /An official ranked result/ }));
+  });
+
+  for (const path of ['/', '/projects/wintrade/'])
+    test(`one that is cancelled says what it was, on ${path}`, async ({ page }) => {
+      await holdPictures(page);
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      const picture = page.locator('.pic img').first();
+      await expect(page.locator('.wait').first()).toBeVisible();
+      // What the browser's Stop button does
+      await page.evaluate(() => stop());
+      await saysWhatItWas(picture);
+    });
+
+  test('one that never comes says what it was after 8 seconds on screen, and still shows if it arrives', async ({ page }) => {
+    const letGo = await holdPictures(page);
+    await page.clock.install();
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const pictures = page.locator('.pic img');
+    await page.clock.runFor(5000);
+    await expect(pictures.first()).toHaveCSS('opacity', '0');
+    await page.clock.runFor(5000);
+    await saysWhatItWas(pictures.first());
+    // Its 8 seconds haven't started
+    await expect(pictures.last()).not.toBeInViewport();
+    await expect(pictures.last()).toHaveCSS('opacity', '0');
+
+    letGo();
+    await expect(pictures.first()).toHaveJSProperty('complete', true);
+    await expect(pictures.first().locator('..')).not.toHaveAttribute('data-words');
+    await expect(pictures.first()).toHaveCSS('clip-path', 'none');
+  });
+
+  test('nothing keeps checking once they are all here', async ({ page }) => {
+    await page.addInitScript(() => {
+      const running = new Set<number>();
+      Object.assign(window, { running });
+      const [start, end] = [window.setInterval, window.clearInterval];
+      window.setInterval = ((...args: Parameters<typeof start>) => {
+        const id = start(...args);
+        running.add(id);
+        return id;
+      }) as typeof start;
+      window.clearInterval = (id) => {
+        running.delete(id as number);
+        end(id);
+      };
+    });
+    const running = () => page.evaluate(() => (window as unknown as { running: Set<number> }).running.size);
+    const letGo = await holdPictures(page);
+    await page.goto('/projects/wintrade/', { waitUntil: 'domcontentloaded' });
+    expect(await running()).toBe(1);
+    letGo();
+    await expect.poll(running).toBe(0);
   });
 
   test.describe('without JavaScript', () => {
