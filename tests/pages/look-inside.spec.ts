@@ -793,6 +793,125 @@ test.describe('turning to another project closes it', () => {
   });
 });
 
+test.describe('on a turned slab', () => {
+  // The same laptop in all three browsers
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1366, height: 768 } });
+
+  /** Stops with the first project turned by about 24 degrees */
+  async function openTurned(page: Page) {
+    await openStopped(page);
+    await button(page).focus();
+    await goTo(page, 0.38);
+    await page.clock.runFor(100);
+    await expect(slab(page)).toHaveClass(/turning/);
+  }
+
+  /** Opens it and presses "Close". The drawing stays on top until the next frame, and the clock is stopped. */
+  async function startToClose(page: Page) {
+    await page.keyboard.press('Enter');
+    await runTo(page, 'open');
+    await page.keyboard.press('Enter');
+    await expect(button(page)).toHaveText('Look inside');
+    await expect(slab(page)).toHaveAttribute('data-inside', 'open');
+  }
+
+  /** A place on the left of the face where such an element is on top: in cells, and on the screen, where the browser itself puts it */
+  const placeOn = (page: Page, tag: string) =>
+    page.evaluate((tag) => {
+      const mark = document.createElement('i');
+      document.querySelector('.face')!.append(mark);
+      try {
+        for (let row = 40; row < 100; row++)
+          for (let col = 50; col < 120; col++) {
+            mark.style.cssText = `inset: auto; left: ${(col / 240) * 100}%; top: ${(row / 147) * 100}%; width: 0; height: 0`;
+            const { x, y } = mark.getBoundingClientRect();
+            if (document.elementFromPoint(x, y)?.localName === tag) return { col, row, x, y };
+          }
+        throw new Error(`There's no ${tag} there`);
+      } finally {
+        mark.remove();
+      }
+    }, tag);
+
+  /** The middle of the hole in the picture, in cells */
+  const middleOfHole = (page: Page) =>
+    page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-liquid]')!;
+      const { data, width, height } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      let [count, x, y] = [0, 0, 0];
+      for (let at = 0; at < width * height; at++) if (data[at * 4 + 3]! < 128) [count, x, y] = [count + 1, x + (at % width), y + Math.floor(at / width)];
+      return { col: (x / count / width) * 240, row: (y / count / height) * 147 };
+    });
+
+  /** Whether the tab draws its next frames. Frozen it never answers, and the test would wait with it. */
+  const goesOn = (page: Page) =>
+    Promise.race([page.clock.runFor(50).then(() => true, () => false), new Promise((done) => setTimeout(done, 5_000, false))]);
+
+  test('the mouse can move over the drawing while it closes', async ({ page }) => {
+    await openTurned(page);
+    await startToClose(page);
+    for (const tag of ['rect', 'path', 'circle', 'text']) {
+      const { x, y } = await placeOn(page, tag);
+      await page.mouse.move(x, y);
+    }
+    expect(await goesOn(page)).toBe(true);
+    await runTo(page, 'closed');
+    await expectClosed(page);
+  });
+
+  for (const [top, tags] of Object.entries({ picture: ['img'], drawing: ['text', 'rect'] }))
+    test(`the cursor parts the picture right where it is, with the ${top} on top`, async ({ page }) => {
+      await openTurned(page);
+      for (const tag of tags) {
+        await page.mouse.move(2, 200);
+        if (top === 'drawing') await startToClose(page);
+        const { col, row, x, y } = await placeOn(page, tag);
+        await page.mouse.move(x, y);
+        expect(await goesOn(page), tag).toBe(true);
+        await runTo(page, 'parting');
+        // By now it has closed, except where the cursor was
+        await page.clock.runFor(480);
+        const middle = await middleOfHole(page);
+        expect(Math.hypot(middle.col - col, middle.row - row), `${tag}: ${JSON.stringify(middle)} for ${col}, ${row}`).toBeLessThan(3);
+        await runTo(page, 'closed');
+      }
+    });
+
+  test('a new press on the drawing starts from under the finger', async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'there an event made by a test has the wrong offsetY');
+    await openTurned(page);
+    await point(page, 'pointerdown', { x: 0.9, y: 0.9 });
+    await runTo(page, 'open');
+    // The first press never ended
+    const { col, row, x, y } = await placeOn(page, 'rect');
+    const box = (await slab(page).boundingBox())!;
+    await point(page, 'pointerdown', { x: (x - box.x) / box.width, y: (y - box.y) / box.height, pointerId: 9 });
+    await page.clock.runFor(330);
+    const alphas = await page.evaluate((places) => {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-liquid]')!;
+      return places.map(([x, y]) => canvas.getContext('2d')!.getImageData(Math.round(canvas.width * x!), Math.round(canvas.height * y!), 1, 1).data[3]);
+    }, [[col / 240, row / 147], [0.95, 0.1]]);
+    expect(alphas).toEqual([0, 255]);
+    await runTo(page, 'open');
+    await expectOpen(page);
+  });
+
+  test("a place that can't be worked out leaves the picture alone", async ({ page }) => {
+    await openStopped(page);
+    const { x, y, width, height } = (await slab(page).boundingBox())!;
+    await page.mouse.move(x + width * 0.3, y + height * 0.5);
+    await runTo(page, 'parting');
+    await runTo(page, 'closed');
+    // Any sum with this size goes wrong, and from the last place to nowhere there's no end
+    await slab(page).evaluate((el) => (el.getBoundingClientRect = () => new DOMRect()));
+    await watch(page);
+    await page.mouse.move(x + width * 0.6, y + height * 0.4);
+    expect(await goesOn(page)).toBe(true);
+    expect(await statesOf(page)).toEqual([]);
+    await expectClosed(page);
+  });
+});
+
 test.describe('when the window changes', () => {
   test('a smaller window and back leave the button and the slab agreed', async ({ page }) => {
     const usual = page.viewportSize()!;

@@ -123,13 +123,12 @@ export function mountLookInside(slab: HTMLElement, stage: Stage): void {
     finish();
   };
 
-  /** Where an event is on the face, in cells */
-  const spotOf = ({ clientX, clientY, offsetX, offsetY, target }: PointerEvent): Spot => {
+  /** Where an event is on the face, in cells. Nowhere if the sum goes wrong, because the liquid would never get there. */
+  const spotOf = ({ clientX, clientY, offsetX, offsetY }: PointerEvent): Spot | undefined => {
     const { left, top, width, height } = slab.getBoundingClientRect();
-    // On a turned slab only the browser knows. What it hits there covers the whole face.
-    const { clientWidth, clientHeight } = target as HTMLElement;
-    const [x, y] = isTurned(slab) ? [offsetX / clientWidth, offsetY / clientHeight] : [(clientX - left) / width, (clientY - top) / height];
-    return [x * COLS, y * ROWS];
+    // On a turned slab only the browser knows. Over a line or a word of the drawing it counts from the corner of the whole drawing, which is the face's.
+    const [x, y] = isTurned(slab) ? [offsetX / slab.clientWidth, offsetY / slab.clientHeight] : [(clientX - left) / width, (clientY - top) / height];
+    return Number.isFinite(x + y) ? [x * COLS, y * ROWS] : undefined;
   };
 
   stage.onChange(shut);
@@ -157,7 +156,9 @@ export function mountLookInside(slab: HTMLElement, stage: Stage): void {
     // When the page scrolls under a cursor at rest, some browsers say it moved
     const isResting = cursor === `${event.clientX} ${event.clientY}`;
     if (event.pointerType !== 'mouse' || isResting || !path || liquid.opened || !canMove()) return;
-    path.push(spotOf(event));
+    const spot = spotOf(event);
+    if (!spot) return;
+    path.push(spot);
     movedAt = performance.now();
     run();
   });
