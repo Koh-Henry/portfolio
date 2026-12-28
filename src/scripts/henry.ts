@@ -33,6 +33,7 @@ export function mountHenry(section: HTMLElement): void {
   const play = find('[data-go]');
   const [timeBar, label] = [play.querySelector('i')!, play.querySelector('span')!];
   const invitation = label.textContent;
+  const cover = find('.cover');
   const [result, score, status] = [find('[data-result]'), find('[data-score]'), find('[role="status"]')];
   const glass = createGlass(section.querySelector('.glass')!);
   const dust = createDust(section.querySelector('[data-dust]')!);
@@ -118,9 +119,8 @@ export function mountHenry(section: HTMLElement): void {
 
   const layout = () => {
     fitName(title, glyphs, dot, foot);
-    // Letters stop right under the bar's words, or the switch if that's lower. Their ink reaches a little past their boxes.
-    const words = Math.max(24, parseFloat(getComputedStyle(bar).fontSize));
-    const top = (bar.offsetHeight + words) / 2 + glyphs[0]!.offsetHeight * 0.06;
+    // Letters stop where the cover under the bar gets its soft edge. Their ink reaches a little past their boxes.
+    const top = parseFloat(getComputedStyle(cover, '::after').top) + glyphs[0]!.offsetHeight * 0.06;
     Object.assign(bounds, { width: section.clientWidth, top, bottom: foot.offsetTop - 6 });
     letters.forEach((letter, index) => {
       const { offsetLeft, offsetTop, offsetWidth: width, offsetHeight: height } = glyphs[index]!;

@@ -152,6 +152,8 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
         const root = document.documentElement;
         const measure = () => root.classList.toggle('tall', ruler.offsetHeight >= 20 * parseFloat(getComputedStyle(root).fontSize));
         addEventListener('resize', measure);
+        // The event can come before the ruler has its new size
+        new ResizeObserver(measure).observe(ruler);
         measure();
 
         const stops = [...document.querySelectorAll('.stop')];

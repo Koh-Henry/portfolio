@@ -1,4 +1,5 @@
 import { fitLine } from '../lib/fit-line';
+import { placeAt, positionOf } from '../lib/place';
 import { turn } from '../lib/slab';
 
 export type Stage = {
@@ -10,16 +11,14 @@ export type Stage = {
   onChange(fn: (index: number) => void): void;
 };
 
-/** The project a visitor has reached, and how much of the way past it they are, from 0 to 1 */
-type Place = { index: number; part: number };
-
 const topOf = (element: HTMLElement) => element.getBoundingClientRect().top;
 
 /** The projects share one screen, which stays in place while the page scrolls past it and the slab turns from one to the next */
 export function mountStage(section: HTMLElement): Stage {
   const all = <T extends HTMLElement>(selector: string) => [...section.querySelectorAll<T>(selector)];
   const [stops, articles, names, dots] = [all('.stop'), all('article'), all('h2 span'), all<HTMLAnchorElement>('.pips a')];
-  const [bar, ruler, view, slab] = ['.bar', '.ruler', '.view', '.slab'].map((selector) => document.querySelector(selector)) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+  const covers = [...document.querySelectorAll<HTMLElement>('.cover')];
+  const [bar, ruler, view, slab, jobs, closing] = ['.bar', '.ruler', '.view', '.slab', '.work', '.last'].map((selector) => document.querySelector(selector)) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement];
   const [calm, paper] = ['(prefers-reduced-motion: reduce)', 'print'].map((query) => matchMedia(query)) as [MediaQueryList, MediaQueryList];
   const listeners: ((index: number) => void)[] = [];
 
@@ -29,50 +28,41 @@ export function mountStage(section: HTMLElement): Stage {
 
   /** The stylesheet pins the stage only where the window can hold a project. Elsewhere the projects follow each other down the page. */
   const measure = () => {
-    const { top, bottom } = section.getBoundingClientRect();
     const isPinned = getComputedStyle(view).position === 'sticky';
-    return { isPinned, top, bottom, start: top + scrollY, length: topOf(stops.at(-1)!) - top, window: `${innerWidth} ${innerHeight}` };
+    const { bottom } = closing.getBoundingClientRect();
+    // Where each part of the page starts. The closing has two marks: where it starts, and where its circle is full grown.
+    const marks = [-scrollY, ...[...stops, jobs, closing].map(topOf), bottom - (closing.firstElementChild as HTMLElement).offsetHeight, bottom].map((top) => top + scrollY);
+    const [start, rest, end] = [marks[1]!, marks[stops.length]!, marks[stops.length + 1]!];
+    return { isPinned, marks, start, length: rest - start, end };
   };
-  const turnAt = ({ top, length }: ReturnType<typeof measure>) => turn(length && -top / length, stops.length);
-  let layout = measure();
+  const turnAt = ({ start, length }: ReturnType<typeof measure>) => turn(length && (scrollY - start) / length, stops.length);
+
+  /** Where the visitor is along the marks, in which layout, and how far down the page that is now */
+  let place = { at: 0, isPinned: true, y: 0 };
+  let last = { scrollY: 0, size: '' };
   let wasOnPaper = false;
-  /** Null when the visitor is elsewhere on the page */
-  let place: Place | null = null;
-  /** When the projects follow each other: the one at the top of the window, and where it starts */
-  let first: { article: HTMLElement; at: number } | null = null;
 
-  const findPlace = (): Place | null => {
-    const { isPinned, top, bottom, length } = layout;
-    const middle = innerHeight / 2;
-    if (top > middle || bottom < middle) return null;
-    if (isPinned) {
-      const along = length && Math.max(0, Math.min(1, -top / length)) * (stops.length - 1);
-      return { index: Math.floor(along), part: along % 1 };
+  /**
+   * Another size of window, a late font or paper can move the whole page. The visitor stays at the same place on it.
+   * Only their own scrolling changes that place, so small changes don't add up, and changing back brings back the same view.
+   * A new window can come before the page's new layout, and then the browser may scroll. Only from the top it never does.
+   */
+  const stay = ({ isPinned, marks }: ReturnType<typeof measure>) => {
+    const { at } = place;
+    const now = { scrollY, size: `${innerWidth} ${innerHeight}` };
+    // Pinned, partway past a project is a turn. One below the other, it's farther down the page. So from one to the other it's the nearest project.
+    const isRounded = isPinned !== place.isPinned && at >= 1 && at < stops.length + 1;
+    const y = positionOf(marks, isRounded ? Math.round(at) : at);
+    // The top of the page never moves
+    if (at && (wasOnPaper || Math.abs(y - place.y) > 1)) {
+      scrollTo({ top: y, behavior: 'instant' });
+      place.y = y;
+    } else if (now.scrollY !== last.scrollY && (now.size === last.size || !at)) {
+      const at = placeAt(marks, scrollY);
+      place = { at, isPinned, y: positionOf(marks, at) };
     }
-    // One below the other, it's the part of the project that is above the middle of the window
-    const index = articles.findLastIndex((article) => topOf(article) <= middle);
-    return { index, part: (middle - topOf(articles[index]!)) / articles[index]!.offsetHeight };
-  };
-  const findFirst = () => {
-    const article = !layout.isPinned && layout.bottom > 0 && articles.findLast((article) => topOf(article) < 1);
-    return article ? { article, at: topOf(article) } : null;
-  };
-
-  /** Another size of window, or the font arriving, puts the projects somewhere else. The page scrolls to where the visitor was among them. */
-  const goBack = (before: typeof layout) => {
-    const isStacked = !before.isPinned && !layout.isPinned;
-    let by = 0;
-    if (isStacked && before.window === layout.window) {
-      // In the same window, what's at the top of it stays exactly where it was
-      if (first) by = topOf(first.article) - first.at;
-    } else if (place) {
-      const { index, part } = place;
-      const [stop, next] = [stops[index]!, stops[index + 1] ?? stops[index]!].map(topOf) as [number, number];
-      if (isStacked) by = stop + part * articles[index]!.offsetHeight - innerHeight / 2;
-      else if (before.isPinned && layout.isPinned) by = stop + part * (next - stop);
-      else by = before.isPinned && part >= 0.5 ? next : stop;
-    }
-    if (by) scrollBy({ top: by, behavior: 'instant' });
+    last = { ...now, scrollY };
+    wasOnPaper = false;
   };
 
   const show = (index: number) => {
@@ -93,26 +83,23 @@ export function mountStage(section: HTMLElement): Stage {
     wasOnPaper ||= paper.matches;
     if (isLanding || paper.matches) return;
 
-    const before = layout;
-    layout = measure();
-    const hasMoved = wasOnPaper || layout.isPinned !== before.isPinned || Math.abs(layout.start - before.start) + Math.abs(layout.length - before.length) > 1;
-    wasOnPaper = false;
-    if (hasMoved) {
-      goBack(before);
-      layout = measure();
-    }
-    place = findPlace();
-    first = findFirst();
+    const layout = measure();
+    stay(layout);
 
+    const { isPinned, start, end } = layout;
     const { index, degrees } = turnAt(layout);
-    const middle = bar.offsetHeight / 2;
-    const over = layout.isPinned && layout.top <= middle && layout.bottom > middle ? stops[index]!.id : '';
+    const height = bar.offsetHeight;
+    const middle = scrollY + height / 2;
+    const over = isPinned && start <= middle && end > middle ? stops[index]!.id : '';
+    // How far each scene has moved up. The bar's height is more than it takes to fade the text out.
+    const ups = covers.map((cover) => Math.max(0, Math.min(height, -topOf(cover))));
     if (over !== (bar.dataset.over ?? '')) {
       if (over) bar.dataset.over = over;
       else delete bar.dataset.over;
     }
-    if (!layout.isPinned) return;
+    if (!isPinned) return;
 
+    covers.forEach((cover, index) => cover.style.setProperty('--up', `${ups[index]}px`));
     if (index !== current) show(index);
     const isTurning = degrees !== 0 && !calm.matches;
     slab.classList.toggle('turning', isTurning);
@@ -137,9 +124,14 @@ export function mountStage(section: HTMLElement): Stage {
     const now = measure();
     if (index < 0 || !now.isPinned) return;
     const { index: shown, degrees } = turnAt(now);
-    const isWhole = shown === index && !degrees && now.top <= 0 && now.bottom >= innerHeight;
+    const isWhole = shown === index && !degrees && now.start <= scrollY && now.end >= scrollY + innerHeight;
     // A press of the mouse mustn't move the button it's on
     if (index !== current || (!isWhole && (target as Element).matches(':focus-visible'))) seek(index, true);
+    else update();
+  });
+  // Firefox is content when any part of a button is in the window, even if the rest is under the bar
+  document.querySelector('main')!.addEventListener('focusin', ({ target }) => {
+    if ((target as Element).matches(':focus-visible')) (target as Element).scrollIntoView({ block: 'nearest', behavior: 'instant' });
   });
   dots.forEach((dot, index) =>
     dot.addEventListener('click', (event) => {
@@ -147,7 +139,8 @@ export function mountStage(section: HTMLElement): Stage {
       if (dot.matches(':focus-visible')) return dot.blur();
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      history.pushState(null, '', dot.hash);
+      // Pressed again, it would only make Back do nothing
+      if (dot.hash !== location.hash) history.pushState(null, '', dot.hash);
       seek(index);
     }),
   );
@@ -160,7 +153,7 @@ export function mountStage(section: HTMLElement): Stage {
   });
   for (const query of [calm, paper]) query.addEventListener('change', update);
   // The event can come before the last change of size
-  new ResizeObserver(update).observe(section);
+  new ResizeObserver(update).observe(document.body);
   document.fonts.ready.then(fit);
   dots[current]!.setAttribute('aria-current', 'true');
   fit();
