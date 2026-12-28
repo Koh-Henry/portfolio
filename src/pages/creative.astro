@@ -126,7 +126,7 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
               <div class="cap gut">
                 <p>{line}</p>
                 <div>
-                  <button type="button" class="pill hollow" data-look aria-label={`Look inside ${title}`} aria-pressed="false">Look inside</button>
+                  <button type="button" class="pill hollow" data-look="Look inside" aria-label={`Look inside ${title}`}>Look inside</button>
                   <PullLink class="pill odd" pull="strong" href={`/projects/${id}/`} aria-label={`Open ${title}`}>Open</PullLink>
                 </div>
               </div>
@@ -202,9 +202,11 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
 <script>
   import { mountHenry } from '../scripts/henry';
   import { mountLastDot } from '../scripts/last-dot';
+  import { mountLookInside } from '../scripts/look-inside';
   import { mountStage } from '../scripts/stage';
 
-  mountStage(document.querySelector<HTMLElement>('#projects')!);
+  const stage = mountStage(document.querySelector<HTMLElement>('#projects')!);
+  mountLookInside(document.querySelector<HTMLElement>('.slab')!, stage);
   mountLastDot(document.querySelector<HTMLElement>('#contact')!);
   mountHenry(document.querySelector<HTMLElement>('#henry')!);
 </script>

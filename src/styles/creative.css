@@ -165,7 +165,13 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
 .face { position: relative; height: 100%; border-radius: 14px; overflow: hidden; background: var(--i); color: var(--g); }
 .face > * { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
 .face img { object-fit: cover; }
-.slab[data-inside='closed'] :is(svg, canvas), .slab[data-inside='open'] :is(img, canvas) { display: none; }
+.face canvas { visibility: visible; }
+/* In between, the canvas is the picture, with holes in it that show the drawing */
+.slab[data-inside='closed'] canvas, .slab[data-inside='parting'] img, .slab[data-inside='open'] :is(img, canvas) { display: none; }
+/* The drawing keeps its place while it's hidden. Laying it out takes a slow phone longer than a frame, just as the picture starts to part. */
+.slab[data-inside='closed'] .face svg { visibility: hidden; }
+/* A finger held on it looks inside, so it mustn't select anything or bring up a picture's menu. It scrolls and zooms as anywhere else. */
+.slab { cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .pips { position: absolute; right: var(--gut); top: 50%; translate: 0 -50%; gap: 12px; }
 .pips a { position: relative; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--i); }
 .pips a::after { content: ""; position: absolute; inset: -6px; }
@@ -224,10 +230,13 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
     /* Tab can go on to the next project's buttons, and back to the last one's. Each brings its project with it. */
     .tall .view:focus-within .pill { visibility: visible; }
     .tall .cap { grid-row: 3; }
-    /* As the slab turns, its near side comes forward, but never over the words */
-    .tall :is(.stage h2, .cap, .pips) { z-index: 1; }
+    /* As the slab turns, its near side comes forward, but never over the words. In layers of their own the words always look the same.
+       Otherwise Chrome draws them again, a little thinner, whenever the slab turns or the liquid's canvas comes. */
+    .tall :is(.stage h2, .cap, .pips) { z-index: 1; will-change: transform; }
     .tall :is(.scene, .pips) { display: grid; }
-    .tall .cap [data-look] { display: inline-flex; }
+    .tall .cap [data-look] { display: inline-flex; flex-direction: column; }
+    /* Its first word keeps its room when it says "Close", so Open stays where it is */
+    .cap [data-look]::after { content: attr(data-look); height: 0; overflow: hidden; visibility: hidden; }
 
     @media (max-height: 519px) {
       .tall .view article { padding-top: 58px; }

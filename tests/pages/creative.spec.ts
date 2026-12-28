@@ -186,6 +186,21 @@ test.describe('the first frame', () => {
       if (path.endsWith(id)) await expect(page.getByRole('heading', { name: title })).toBeInViewport({ ratio: 1 });
     });
   }
+
+  test('a link to a project never shows another one on the way', async ({ page }) => {
+    await page.addInitScript(() => {
+      const shown: string[] = [];
+      new MutationObserver(() => {
+        const { current } = document.querySelector<HTMLElement>('.view')!.dataset;
+        if (shown.at(-1) !== current) shown.push(current!);
+      }).observe(document, { subtree: true, attributeFilter: ['data-current'] });
+      Object.assign(window, { shown });
+    });
+    await page.goto(`/creative/#${projects[2]!.id}`);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => (window as unknown as { shown: string[] }).shown)).toEqual(['2']);
+  });
 });
 
 test('with JavaScript, nothing meant for visitors without it shows', async ({ page }) => {

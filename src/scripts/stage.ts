@@ -148,10 +148,12 @@ export function mountStage(section: HTMLElement): Stage {
 
   addEventListener('scroll', update, { passive: true });
   addEventListener('resize', fit);
-  addEventListener('load', () => {
+  const land = () => {
     isLanding = false;
     update();
-  });
+  };
+  // Chrome can finish loading before it has scrolled to the project, but by the next frame it has
+  addEventListener('load', () => (isLanding ? requestAnimationFrame(land) : update()));
   for (const query of [calm, paper]) query.addEventListener('change', update);
   // The event can come before the last change of size
   new ResizeObserver(update).observe(document.body);
