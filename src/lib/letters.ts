@@ -8,6 +8,8 @@ export type Letter = { x: number; y: number; vx: number; vy: number; angle: numb
   squash: number; squashAngle: number; held: boolean };
 /** top is under the bar, bottom is above the words */
 export type Bounds = { width: number; top: number; bottom: number };
+/** Where a hand or cursor is, and how fast it's moving in px/s */
+export type Hand = { x: number; y: number; vx: number; vy: number };
 
 // After a pause, such as a hidden tab, letters carry on from where they were and don't leap
 const longestFrame = 0.032;
@@ -38,6 +40,16 @@ const spinPerThrowSpeed = 0.002;
 const fastestSpin = 6;
 const tapSpeed = 620;
 const tapSpinJitter = 5;
+
+const leanPerCarrySpeed = 0.0012;
+const fastestLean = 3;
+
+/** Only a cursor faster than this nudges the letters it crosses, so ordinary pointing leaves them alone */
+const brushSpeed = 1500;
+/** Of the cursor's speed, how much a letter picks up */
+const brushShare = 0.05;
+const strongestBrush = 190;
+const spinPerBrushSpeed = 0.0004;
 
 /** A letter is at rest when it's slower, closer to home and nearer upright than this */
 const [restSpeed, restSpin, restDistance, restLean] = [4, 0.02, 0.4, 0.003];
@@ -85,6 +97,31 @@ export function tapLetter(letter: Letter, fromX: number, fromY: number, random: 
   const away = Math.atan2(letter.y - fromY, letter.x - fromX);
   letter.vx = letter.vy = 0;
   knock(letter, Math.cos(away) * tapSpeed, Math.sin(away) * tapSpeed, (random() - 0.5) * tapSpinJitter);
+}
+
+/** Keeps a held letter under the hand and inside the walls. It leans with its speed, and a squash wears off as usual. */
+export function carryLetter(letter: Letter, hand: Hand, bounds: Bounds, dt: number): void {
+  const time = Math.min(longestFrame, Math.max(0, dt));
+  letter.vx = hand.vx;
+  letter.vy = hand.vy;
+  letter.angle += clamp(hand.vx * leanPerCarrySpeed, -fastestLean, fastestLean) * time;
+  letter.squash *= Math.exp(-time * squashFade);
+  letter.x = clamp(hand.x, radius(letter), bounds.width - radius(letter));
+  letter.y = clamp(hand.y, highest(letter, bounds), lowest(letter, bounds));
+}
+
+/** Nudges the letters a fast cursor crosses, and says whether there were any */
+export function brushLetters(letters: Letter[], { x, y, vx, vy }: Hand): boolean {
+  if (Math.hypot(vx, vy) <= brushSpeed) return false;
+  const crossed = letters.filter((l) => Math.hypot(l.x - x, l.y - y) < radius(l));
+  const push = (speed: number) => clamp(speed * brushShare, -strongestBrush, strongestBrush);
+  for (const l of crossed) knock(l, push(vx), push(vy), clamp(vx * spinPerBrushSpeed, -1, 1));
+  return crossed.length > 0;
+}
+
+/** Lets go of the letters and takes away their speed, so home pulls them straight back */
+export function releaseLetters(letters: Letter[]): void {
+  for (const l of letters) Object.assign(l, { vx: 0, vy: 0, spin: 0, free: 0, held: false });
 }
 
 /** Flings every letter away from a point, to clear the screen for a round */
@@ -175,8 +212,11 @@ function advance(letters: Letter[], bounds: Bounds, dt: number, playing: boolean
     letters.forEach((a, i) => {
       for (const b of letters.slice(i + 1)) if ((a.free || b.free || holding) && collide(a, b)) moving = true;
     });
-    // Being pushed apart mustn't put a letter over the bar or the words
-    for (const l of letters) l.y = clamp(l.y, highest(l, bounds), lowest(l, bounds));
+    // Being pushed apart mustn't put a letter through a wall, over the bar or over the words
+    for (const l of letters) {
+      l.x = clamp(l.x, radius(l), bounds.width - radius(l));
+      l.y = clamp(l.y, highest(l, bounds), lowest(l, bounds));
+    }
   }
   return moving || holding;
 }

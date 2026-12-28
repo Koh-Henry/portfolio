@@ -19,6 +19,6 @@ export default defineConfig({
   projects: [
     { name: 'laptop', use: { ...devices['Desktop Chrome'], viewport: laptop } },
     { name: 'phone', use: { browserName: 'webkit', viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: laptop }, testMatch: /(shell|formal|project|diagram|creative|stage|switch)\.spec\.ts/ },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: laptop }, testMatch: /(shell|formal|project|diagram|creative|henry|stage|switch)\.spec\.ts/ },
   ],
 });

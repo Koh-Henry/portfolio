@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { reach, scatter, step, tapLetter, throwLetter, type Letter } from '../../src/lib/letters';
+import { brushLetters, carryLetter, reach, releaseLetters, scatter, step, tapLetter, throwLetter, type Letter } from '../../src/lib/letters';
 
 /** Five letters at home, as the mockup lays them out at 1366 × 650 */
 const henry = (): Letter[] =>
@@ -142,6 +142,61 @@ test('a held letter shoves others aside without giving way, and keeps the page a
   expect(l[3]!.x).toBeGreaterThan(l[3]!.homeX + 5);
 });
 
+test('a carried letter follows the hand, but not over the bar, the words or the edges', () => {
+  const x = henry()[1]!;
+  carryLetter(x, { x: 700, y: 310, vx: 0, vy: 0 }, bounds, 1 / 60);
+  expect(x).toMatchObject({ x: 700, y: 310, angle: 0 });
+  for (const [toX, toY] of [[-500, -500], [5_000, 5_000]] as const) {
+    carryLetter(x, { x: toX, y: toY, vx: 0, vy: 0 }, bounds, 1 / 60);
+    expect(x.y - reach(x)).toBeGreaterThanOrEqual(bounds.top - 0.01);
+    expect(x.y + reach(x)).toBeLessThanOrEqual(bounds.bottom + 0.01);
+    const before = { ...x };
+    throwLetter(x, 0, 0);
+    step([x], bounds, 1 / 60, false, seeded());
+    expect(Math.hypot(x.x - before.x, x.y - before.y)).toBeLessThan(1); // no jump when it's let go
+  }
+});
+
+test('a carried letter leans with its speed, at any frame rate', () => {
+  const [slow, quick] = [henry()[1]!, henry()[1]!];
+  const hand = { x: 700, y: 310, vx: 2_000, vy: 0 };
+  for (let i = 0; i < 6; i++) carryLetter(slow, hand, bounds, 1 / 60);
+  for (let i = 0; i < 12; i++) carryLetter(quick, hand, bounds, 1 / 120);
+  expect(slow.angle).toBeCloseTo(0.24);
+  expect(quick.angle).toBeCloseTo(slow.angle, 6);
+  expect(slow).toMatchObject({ vx: 2_000, vy: 0 }); // what it passes on to the letters it meets
+});
+
+test('a letter squashed in the hand gets its shape back there', () => {
+  const l = henry(); l[1]!.held = true;
+  const hand = { x: l[2]!.x - 60, y: 299, vx: 2_500, vy: 0 };
+  carryLetter(l[1]!, hand, bounds, 1 / 60);
+  step(l, bounds, 1 / 60, false, seeded());
+  expect(l[1]!.squash).toBeGreaterThan(0.1);
+  l[2]!.x += 400;
+  for (let i = 0; i < 60; i++) carryLetter(l[1]!, { ...hand, vx: 0 }, bounds, 1 / 60);
+  expect(l[1]!.squash).toBeLessThan(0.001);
+});
+
+test('only a fast cursor nudges letters, and only the one it crosses', () => {
+  const l = henry();
+  expect(brushLetters(l, { x: 390, y: 300, vx: 1_400, vy: 0 })).toBe(false);
+  expect(brushLetters(l, { x: 390, y: 60, vx: 4_000, vy: 0 })).toBe(false);
+  expect(l).toEqual(henry());
+  expect(brushLetters(l, { x: 390, y: 300, vx: 9_000, vy: -2_000 })).toBe(true);
+  expect(l[1]).toMatchObject({ vx: 190, vy: -100, spin: 1, free: 1 });
+  expect([l[0], ...l.slice(2)]).toEqual(henry().filter((_, i) => i !== 1));
+});
+
+test('released letters stop flying and go straight home', () => {
+  const l = henry(); scatter(l, 1293, 383, seeded()); run(l, 15, undefined, true);
+  l[0]!.held = true;
+  releaseLetters(l);
+  for (const x of l) expect(x).toMatchObject({ vx: 0, vy: 0, spin: 0, free: 0, held: false });
+  run(l, 3);
+  expectHome(l);
+});
+
 test.each([
   { window: '1366 × 650', homeY: 299, within: bounds },
   // Too short for the letters, so they're squeezed between the bar and the words
@@ -157,6 +212,26 @@ test.each([
     for (const { angle } of l) worstLean = Math.max(worstLean, Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))));
   }
   expect((worstLean * 180) / Math.PI).toBeLessThanOrEqual(0.2);
+});
+
+test("a letter held against a wall can't push another one through it", () => {
+  for (const wall of ['left', 'right'] as const) {
+    const l = henry();
+    // The narrower one is nearer the wall, so it's pushed that way
+    const [held, other] = [l[3]!, l[1]!];
+    const inside = (letter: Letter) => Math.min(letter.width * 0.47, letter.height * 0.5);
+    held.held = true;
+    held.x = wall === 'left' ? inside(held) : bounds.width - inside(held);
+    other.x = wall === 'left' ? inside(other) : bounds.width - inside(other);
+    other.free = 1;
+    for (let frame = 0; frame < 30; frame++) {
+      step(l, bounds, 1 / 60, false, seeded(frame));
+      for (const letter of l) {
+        expect(letter.x).toBeGreaterThanOrEqual(inside(letter) - 0.01);
+        expect(letter.x).toBeLessThanOrEqual(bounds.width - inside(letter) + 0.01);
+      }
+    }
+  }
 });
 
 test('letters thrown one after another never jam', () => {

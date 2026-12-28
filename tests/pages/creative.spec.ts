@@ -170,6 +170,8 @@ test.describe('the first frame', () => {
         });
       });
       await page.goto(path);
+      // The page can finish loading before its first frame
+      await page.waitForFunction(() => 'firstFrame' in window);
       expect(await page.evaluate(() => (window as unknown as { firstFrame: string }).firstFrame)).toBe(`${index}`);
 
       const { id, title, ground, ink } = projects[index]!;

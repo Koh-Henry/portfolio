@@ -60,16 +60,24 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
         <button type="button" class="dot needs-js" data-dot aria-label="Target"></button>
         <noscript><i class="dot"></i></noscript>
       </div>
-      <div data-result hidden>
-        <svg viewBox="0 0 200 200" aria-hidden="true"><text x="100" y="119" text-anchor="middle" data-accuracy></text></svg>
-        <p data-score aria-live="polite"></p>
+      <div class="result" data-result hidden>
+        <svg class="glass" viewBox="0 0 200 200" role="img">
+          <clipPath id="glass"><circle cx="100" cy="100" r="96" /></clipPath>
+          <path clip-path="url(#glass)" />
+          <circle cx="100" cy="100" r="96" />
+          <text x="100" y="119" text-anchor="middle" data-accuracy></text>
+        </svg>
+        <p data-score></p>
         <a href="/projects/precision-arena/">See the real game</a>
       </div>
       <div class="foot gut">
         <p data-line>{role}<br />{school}</p>
-        <p class="hint needs-js" data-hint>Throw the letters. <br />Hit the dot.</p>
-        <button type="button" class="go needs-js" data-go><span>Play, 15 seconds</span></button>
+        <p class="tally" data-tally></p>
+        <p class="hint needs-js" data-hint><span>Throw the letters. <br /></span>Hit the dot.</p>
+        <button type="button" class="go needs-js" data-go><i aria-hidden="true"></i><span>Play, 15 seconds</span></button>
       </div>
+      {/* Screen readers hear the start and the result here. The tally changes too fast to read out. */}
+      <p class="sr" role="status"></p>
     </section>
 
     <section class="stage" id="projects" aria-label="Projects" style={`--count:${projects.length}`}>
@@ -138,7 +146,9 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
 </Page>
 
 <script>
+  import { mountHenry } from '../scripts/henry';
   import { mountLastDot } from '../scripts/last-dot';
 
   mountLastDot(document.querySelector<HTMLElement>('#contact')!);
+  mountHenry(document.querySelector<HTMLElement>('#henry')!);
 </script>
