@@ -61,6 +61,10 @@ async function expectTidy(page: Page, selector: string, count: number, when: str
 
 const places = async (page: Page) => (await boxes(page, '#henry b')).map(({ left, top }) => ({ left, top }));
 
+/** A letter that turns gets a wider box, so its sides can stay put while it flies. Its middle can't. */
+const middles = async (page: Page) =>
+  (await boxes(page, '#henry b')).map(({ left, right, top, bottom }) => ({ x: (left + right) / 2, y: (top + bottom) / 2 }));
+
 async function expectAtHome(page: Page, homes: { left: number; top: number }[]) {
   await expect.poll(async () => {
     const now = await places(page);
@@ -1225,8 +1229,12 @@ test.describe('on a phone', () => {
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     expect(await page.evaluate(() => scrollY)).toBe(0);
     await expectAtHome(page, homes);
+    const rest = (await middles(page))[1]!;
     await page.touchscreen.tap(from.x, from.y);
-    await expect.poll(async () => Math.abs((await places(page))[1]!.left - homes[1]!.left)).toBeGreaterThan(5);
+    await expect.poll(async () => {
+      const now = (await middles(page))[1]!;
+      return Math.hypot(now.x - rest.x, now.y - rest.y);
+    }).toBeGreaterThan(5);
     await expectAtHome(page, homes);
     await context.close();
   });
