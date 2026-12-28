@@ -131,22 +131,19 @@ const { title, description, look } = Astro.props;
           seen.decode().then(() => (frame.style.backgroundImage = `url("${seen.currentSrc}")`), () => {});
         };
 
+        // A link from another page lands in its place. Only links within the page glide.
         if (location.hash) {
-          // A link from another page lands in its place. Only links within the page glide.
           root.style.scrollBehavior = 'auto';
-          // Safari takes a visitor who comes back to where they were, and also to the place in the address, in either order.
-          // So while the page loads, the address has none.
-          const { href } = location;
-          const isBack = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
-          const write = (address) => isBack && history.replaceState(history.state, '', address);
-          addEventListener('DOMContentLoaded', () => write(href.split('#')[0]));
-          addEventListener('load', () =>
-            requestAnimationFrame(() => {
-              if (!location.hash) write(href);
-              root.style.removeProperty('scroll-behavior');
-            }),
-          );
+          addEventListener('load', () => requestAnimationFrame(() => root.style.removeProperty('scroll-behavior')));
         }
+        // Safari takes a visitor who comes back to where they were, and also to the place in the address, in either order.
+        // It looks for that place once, right after this event. So for just that moment, the address has none.
+        if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward')
+          addEventListener('DOMContentLoaded', () => {
+            const { href } = location;
+            history.replaceState(null, '', href.split('#')[0]);
+            setTimeout(() => history.replaceState(null, '', href));
+          });
       }
     </script>
     {

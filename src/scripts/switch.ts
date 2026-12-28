@@ -36,10 +36,19 @@ export function mountSwitch(link: HTMLAnchorElement): void {
   addEventListener('keydown', ({ key }) => {
     if (key === 'Escape') reset();
   });
+  // The visitor gets what they pressed last
+  addEventListener('click', ({ target }) => {
+    const pressed = (target as Element).closest('a, button');
+    if (pressed && pressed !== link) reset();
+  });
   // Back can bring the page out of memory just as it was left. The knob goes back while nobody sees it.
-  for (const type of ['pagehide', 'pageshow'])
-    addEventListener(type, () => {
-      reset();
-      for (const animation of link.getAnimations({ subtree: true })) animation.finish();
-    });
+  const settle = () => {
+    reset();
+    for (const animation of link.getAnimations({ subtree: true })) animation.finish();
+  };
+  addEventListener('pagehide', settle);
+  // A page that has just loaded gets this event too, and the visitor may have pressed already
+  addEventListener('pageshow', ({ persisted }) => {
+    if (persisted) settle();
+  });
 }

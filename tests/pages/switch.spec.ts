@@ -109,6 +109,25 @@ const card = (page: Page, id: string) => page.locator(`.card[href="/projects/${i
 /** Within 5px, so on the knob. It may still be on its way across. */
 const on = (knob: Spot) => ({ x: expect.closeTo(knob.x, -1), y: expect.closeTo(knob.y, -1) });
 
+/** From now on no page finishes loading, as if a picture were still on its way, until the returned function lets it */
+async function holdLoading(page: Page) {
+  let release = () => {};
+  const released = new Promise<void>((done) => (release = done));
+  await page.route('**/held.png', async (route) => {
+    await released;
+    await route.fulfill({ status: 404 }).catch(() => {});
+  });
+  await page.addInitScript(() => void (new Image().src = '/held.png'));
+  return release;
+}
+
+/** The page can be used, but is still loading */
+const isUsable = async (page: Page) => {
+  await page.waitForFunction(() => document.readyState === 'interactive' && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).domContentLoadedEventEnd > 0);
+  await twoFrames(page);
+};
+const hasLoaded = (page: Page) => page.waitForFunction(() => document.readyState === 'complete').then(() => twoFrames(page));
+
 /** Nothing is left over from a press of the switch */
 async function expectAtRest(page: Page) {
   await expect(control(page)).not.toHaveClass(/flip/);
@@ -211,6 +230,32 @@ test.describe('the switch', () => {
     await expect(page).toHaveURL(/\/creative\/$/);
     expect((await journey(page)).arrival.types).toEqual(['open']);
     expect(await page.evaluate(() => history.length)).toBe(before + 1);
+  });
+
+  test('still goes if the page finishes loading just after the press', async ({ page }) => {
+    const letLoad = await holdLoading(page);
+    await page.goto('/', { waitUntil: 'commit' });
+    await isUsable(page);
+    // The last moment before the page has loaded
+    await control(page).evaluate((link: HTMLElement) => document.addEventListener('readystatechange', () => link.click()));
+    letLoad();
+    await expect(page).toHaveURL(/\/creative\/$/);
+  });
+
+  test('gives way to a card that is pressed after it', async ({ page }) => {
+    await open(page, '/');
+    // The card's page takes longer than the knob. The wait can only make the test miss a mistake, never fail without one.
+    await page.route('**/projects/wintrade/', async (route) => {
+      await new Promise((done) => setTimeout(done, 700));
+      await route.continue();
+    });
+    const isFlipped = await control(page).evaluate((link: HTMLElement) => {
+      link.click();
+      document.querySelector<HTMLElement>('.card[href="/projects/wintrade/"]')!.click();
+      return link.classList.contains('flip');
+    });
+    expect(isFlipped).toBe(false);
+    await expect(page).toHaveURL(/\/projects\/wintrade\/$/);
   });
 
   test('comes back if the other side never does', async ({ page }) => {
@@ -437,6 +482,46 @@ test.describe('the address', () => {
       expect(Math.abs((await place(page)) - y)).toBeLessThanOrEqual(1);
     });
   }
+});
+
+test.describe('before a page has loaded, the visitor comes back to it', () => {
+  test('and goes back once more: each address stays with its own place', async ({ page }) => {
+    await open(page, '/');
+    await page.locator('.bar nav a[href$="#experience"]').evaluate((link: HTMLElement) => link.click());
+    await expect(page).toHaveURL(/:\d+\/#experience$/);
+    await control(page).evaluate((link: HTMLElement) => link.click());
+    await expect(page).toHaveURL(/\/creative\/$/);
+    await journey(page);
+
+    const letLoad = await holdLoading(page);
+    await page.goBack({ waitUntil: 'commit' });
+    await isUsable(page);
+    await expect(page).toHaveURL(/:\d+\/#experience$/);
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/:\d+\/$/);
+    letLoad();
+    await hasLoaded(page);
+    await expect(page).toHaveURL(/:\d+\/$/);
+    await page.evaluate(() => history.forward());
+    await expect(page).toHaveURL(/:\d+\/#experience$/);
+  });
+
+  test('and reloads it: the address keeps its project', async ({ page }) => {
+    await open(page, '/creative/#wintrade');
+    await control(page).evaluate((link: HTMLElement) => link.click());
+    await expect(page).toHaveURL(/:\d+\/$/);
+    await journey(page);
+
+    const letLoad = await holdLoading(page);
+    await page.goBack({ waitUntil: 'commit' });
+    await isUsable(page);
+    await page.reload({ waitUntil: 'commit' });
+    await isUsable(page);
+    letLoad();
+    await hasLoaded(page);
+    await expect(page).toHaveURL(/\/creative\/#wintrade$/);
+    await expect(page.locator('.view')).toHaveAttribute('data-current', '2');
+  });
 });
 
 test('a page opened from itself just opens', async ({ page }) => {
