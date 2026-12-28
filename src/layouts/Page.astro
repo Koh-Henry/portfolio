@@ -3,15 +3,19 @@ import { Font } from 'astro:assets';
 // Inlined as text: a plain import would send both looks to every page, and their rules would clash.
 import creativeCss from '../styles/creative.css?inline';
 import formalCss from '../styles/formal.css?inline';
+import { site } from '../data/site';
 import { pictureOn } from '../lib/projects';
 
 interface Props {
   title: string;
   description: string;
   look: 'formal' | 'creative';
+  /** For search engines to leave out, such as the page for a wrong address */
+  noindex?: boolean;
 }
 
-const { title, description, look } = Astro.props;
+const { title, description, look, noindex } = Astro.props;
+const address = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
@@ -21,6 +25,14 @@ const { title, description, look } = Astro.props;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={address} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL('/share.png', Astro.site)} />
+    {/* The words in the picture */}
+    <meta property="og:image:alt" content={site.greeting.join(' ')} />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {/* Hold the first paint until the whole page is there, so page transitions never see half of it */}
     <link rel="expect" href="#ready" blocking="render" />

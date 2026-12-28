@@ -84,7 +84,7 @@ export function mountLookInside(slab: HTMLElement, stage: Stage): void {
   const run = () => {
     if (!canMove()) return finish();
     clearTimeout(timer);
-    timer = setTimeout(finish, longest);
+    timer = window.setTimeout(finish, longest);
     if (frame) return;
     last = performance.now();
     frame = requestAnimationFrame(move);
@@ -182,7 +182,7 @@ export function mountLookInside(slab: HTMLElement, stage: Stage): void {
       press!.isLooking = true;
       look(true, from);
     };
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: setTimeout(isHeld, hold), isLooking: false };
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: window.setTimeout(isHeld, hold), isLooking: false };
   });
   // A second finger is there to zoom
   addEventListener('pointerdown', (event) => {

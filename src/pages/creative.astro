@@ -10,6 +10,8 @@ import Page from '../layouts/Page.astro';
 import { visibleProjects } from '../lib/projects';
 
 const [, role, school] = site.greeting;
+// What the page itself says: the line under the name, and the last screen
+const description = `${site.name}. ${role}. ${school}. ${site.seeking}`;
 const projects = visibleProjects(await getCollection('projects'));
 const jobs = (await getCollection('experience')).sort((a, b) => a.data.order - b.data.order);
 
@@ -63,7 +65,7 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
   .join('\n');
 ---
 
-<Page title="Henry Koh, the creative side" description={site.description} look="creative">
+<Page title="Henry Koh, the creative side" description={description} look="creative">
   <style is:inline slot="head" set:html={projectRules}></style>
 
   <header class="bar gut">

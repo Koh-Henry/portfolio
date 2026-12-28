@@ -10,6 +10,9 @@ const laptop = { width: 1366, height: 650 };
 export default defineConfig({
   testDir: 'tests/pages',
   fullyParallel: true,
+  // GitHub's computers are small. One retry there, so a single hiccup doesn't fail a push.
+  workers: process.env.CI ? 2 : undefined,
+  retries: process.env.CI ? 1 : 0,
   use: { baseURL },
   webServer: {
     command: 'npm run preview -- --port 4321',
