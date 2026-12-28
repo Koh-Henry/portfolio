@@ -351,6 +351,25 @@ test.describe('pictures', () => {
     await expect(picture).toHaveCSS('mask-image', 'none');
     await expect(first(page).getByRole('heading')).toBeVisible();
   });
+
+  test("a picture's seconds don't count while the tab is hidden", async ({ page }) => {
+    // One that never arrives, so only the count can give up on it
+    await page.route(pictureFiles, () => {});
+    await page.clock.install();
+    await page.goto('/', { waitUntil: 'commit' });
+    const frame = page.locator('.card .pic').first();
+    await expect(frame.locator('img')).toBeAttached();
+    const hide = (isHidden: boolean) =>
+      page.evaluate((isHidden) => Object.defineProperty(document, 'hidden', { configurable: true, get: () => isHidden }), isHidden);
+    await hide(true);
+    await page.clock.runFor(30_000);
+    await expect(frame).not.toHaveAttribute('data-words');
+    await hide(false);
+    await page.clock.runFor(5_000);
+    await expect(frame).not.toHaveAttribute('data-words');
+    await page.clock.runFor(5_000);
+    await expect(frame).toHaveAttribute('data-words', /An official ranked result/);
+  });
 });
 
 test.describe('the Resume button', () => {

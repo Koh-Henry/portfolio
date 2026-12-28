@@ -185,7 +185,7 @@ const { title, description, look } = Astro.props;
               if (!waiting.length && (document.readyState !== 'loading' || performance.now() > 60_000)) clearInterval(check);
               for (const img of waiting) {
                 const { top, bottom } = img.parentElement.getBoundingClientRect();
-                const seconds = (secondsOnScreen.get(img) ?? 0) + (bottom > 0 && top < innerHeight);
+                const seconds = (secondsOnScreen.get(img) ?? 0) + (!document.hidden && bottom > 0 && top < innerHeight);
                 secondsOnScreen.set(img, seconds);
                 if (img.complete) settle(img, true);
                 else if (seconds >= 8 && img.naturalWidth) show(img, false);
