@@ -234,6 +234,27 @@ test("a letter held against a wall can't push another one through it", () => {
   }
 });
 
+/** Where the page puts the letters: x and width of each, then y, height and the dot */
+const wide = [
+  { size: [1366, 768], letters: [[166, 244], [386, 197], [626, 283], [885, 236], [1128, 251]], y: 353, height: 234, dot: [1291, 439] },
+  { size: [1920, 1080], letters: [[219, 349], [535, 283], [879, 405], [1250, 338], [1598, 359]], y: 497, height: 336, dot: [1831, 620] },
+  { size: [2560, 1300], letters: [[283, 477], [714, 386], [1183, 553], [1690, 461], [2166, 490]], y: 598, height: 458, dot: [2470, 781] },
+  { size: [3440, 1300], letters: [[371, 653], [962, 528], [1605, 757], [2299, 631], [2950, 671]], y: 598, height: 627, dot: [3349, 866] },
+];
+test.each(wide)('a round clears the screen within two seconds at $size', ({ size, letters, y, height, dot }) => {
+  const [width, tall] = size as [number, number];
+  let lingering = 0;
+  for (let seed = 0; seed < 300; seed++) {
+    const random = seeded(seed);
+    const l = letters.map(([x, w]) => ({ ...henry()[0]!, x: x!, homeX: x!, y, homeY: y, width: w!, height }));
+    scatter(l, dot[0]!, dot[1]!, random, width);
+    for (let frame = 0; frame < 120; frame++) step(l, { width, top: 55, bottom: tall - 100 }, 1 / 60, true, random);
+    const across = (x: Letter) => (Math.abs(Math.cos(x.angle)) * x.width + Math.abs(Math.sin(x.angle)) * x.height) / 2;
+    if (l.some((x) => x.x + across(x) > 0 && x.x - across(x) < width && x.y + reach(x) > 0 && x.y - reach(x) < tall)) lingering++;
+  }
+  expect(lingering, 'rounds with a letter still on screen, of 300').toBe(0);
+});
+
 test('letters thrown one after another never jam', () => {
   // On a sideways phone there's little room to pass, so letters that changed places block each other's way home
   const short = { width: 740, top: 39, bottom: 290 };

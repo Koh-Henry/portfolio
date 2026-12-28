@@ -41,6 +41,9 @@ const fastestSpin = 6;
 const tapSpeed = 620;
 const tapSpinJitter = 5;
 
+/** The window the scatter's speeds were chosen for */
+const laptopWidth = 1366;
+
 const leanPerCarrySpeed = 0.0012;
 const fastestLean = 3;
 
@@ -124,12 +127,13 @@ export function releaseLetters(letters: Letter[]): void {
   for (const l of letters) Object.assign(l, { vx: 0, vy: 0, spin: 0, free: 0, held: false });
 }
 
-/** Flings every letter away from a point, to clear the screen for a round */
-export function scatter(letters: Letter[], fromX: number, fromY: number, random: Random): void {
+/** Flings every letter away from a point, to clear the screen for a round. On a screen wider than a laptop's they fly faster. */
+export function scatter(letters: Letter[], fromX: number, fromY: number, random: Random, width = laptopWidth): void {
+  const scale = Math.max(1, width / laptopWidth);
   for (const l of letters) {
     const away = Math.atan2(l.y - fromY, l.x - fromX) + (random() - 0.5) * 0.5;
-    l.vx = Math.cos(away) * (1500 + random() * 900);
-    l.vy = Math.sin(away) * 900 + (random() - 0.5) * 1400;
+    l.vx = Math.cos(away) * (1500 + random() * 900) * scale;
+    l.vy = (Math.sin(away) * 900 + (random() - 0.5) * 1400) * scale;
     l.spin = (random() - 0.5) * 9;
   }
 }

@@ -24,7 +24,7 @@ const ownSpring = {
   name: 'own-spring',
   enforce: 'pre',
   async resolveId(source, importer, options) {
-    if (!source.endsWith('/lib/spring') || !importer?.endsWith('/scripts/henry.ts')) return;
+    if (!source.endsWith('/lib/spring') || !/\/scripts\/(henry|stage)\.ts$/.test(importer ?? '')) return;
     const spring = await this.resolve(source, importer, { ...options, skipSelf: true });
     return spring && `${spring.id}?creative`;
   },
@@ -37,9 +37,9 @@ export default defineConfig({
   compressHTML: true, // Astro 7's default removes spaces between inline elements
   vite: {
     plugins: [ownSpring],
-    // Scripts up to 16 KB go in the page, not the usual 4. The diagram's has to for the reason above, and HENRY's has to fit
+    // Scripts up to 64 KB go in the page, not the usual 4. The diagram's has to for the reason above, and HENRY's has to fit
     // the name before the first paint, in whatever font is there.
-    build: { assetsInlineLimit: (file, content) => (file.endsWith('.js') ? content.length < 16_384 : undefined) },
+    build: { assetsInlineLimit: (file, content) => (file.endsWith('.js') ? content.length < 65_536 : undefined) },
   },
   markdown: { processor: satteri({ hastPlugins: [framePictures], features: { smartPunctuation: false } }) },
   fonts: [

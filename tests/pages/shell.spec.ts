@@ -61,9 +61,10 @@ test('each side gets only its own stylesheet', async ({ page }) => {
   expect(creative).not.toMatch(/--page:/);
 });
 
-test('formal pages wait for no script files', async ({ page }) => {
-  // A script imported by two pages becomes a file of its own, and then arrives too late to cover a late picture
-  for (const path of ['/', '/projects/wintrade/'])
+test('no page waits for a script file', async ({ page }) => {
+  // A script imported by two pages becomes a file of its own, and then arrives too late to cover a late picture.
+  // One that's too long does too, and HENRY has to be fitted before the first paint.
+  for (const path of ['/', '/projects/wintrade/', '/creative/'])
     expect((await requestsFor(page, path)).filter((url) => url.endsWith('.js'))).toEqual([]);
 });
 

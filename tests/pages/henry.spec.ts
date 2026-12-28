@@ -131,7 +131,7 @@ test.describe('at rest', () => {
       await route.fulfill({ response, body });
     });
     const pieces = '#henry b, [data-dot], [data-line], [data-hint], [data-go]';
-    for (const [width, height] of moreScreens) {
+    for (const [width, height] of [...moreScreens, [390, 844], [430, 932]]) {
       for (const each of [page, still]) {
         await each.setViewportSize({ width, height });
         await open(each);
@@ -142,6 +142,17 @@ test.describe('at rest', () => {
         for (const side of ['left', 'right', 'top', 'bottom'] as const)
           expect(Math.abs(box[side] - before[index]![side]), `${side} of ${box.name} at ${width} × ${height}`).toBeLessThan(0.1);
       });
+    }
+  });
+
+  test('on phones the letters keep apart, and still fill the line', async ({ page }) => {
+    for (const [width, height] of [[320, 568], [360, 740], [390, 844], [430, 932]] as const) {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      await expect(letters(page).first()).toHaveCSS('font-stretch', '60%');
+      const all = await boxes(page, '#henry b, [data-dot]');
+      expect(all[0]!.left, `${width}`).toBeCloseTo(16, 0);
+      expect(all.at(-1)!.right, `${width}`).toBeCloseTo(width - 16, 0);
     }
   });
 
@@ -286,6 +297,15 @@ test.describe('throwing letters', () => {
     expect(await page.evaluate(() => getSelection()!.toString())).not.toContain('HENRY');
   });
 
+  test('only the main button is kept from the browser', async ({ page }) => {
+    await open(page);
+    // The middle one scrolls the page
+    for (const [button, isAllowed] of [[0, false], [1, true], [2, true]] as const) {
+      const wentThrough = await letters(page).nth(1).evaluate((letter, button) => letter.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button })), button);
+      expect(wentThrough, `button ${button}`).toBe(isAllowed);
+    }
+  });
+
   test('a letter in the hand gets no menu', async ({ page }) => {
     await open(page);
     const isShown = () => letters(page).first().evaluate((letter) => letter.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
@@ -359,6 +379,26 @@ test.describe('the round', () => {
     await expect(hero(page).getByText('2 hits, 67%', { exact: true })).toBeVisible();
     for (const line of lines) await expect(hero(page).getByText(line)).toBeHidden();
     await expectPhase(page, 'playing');
+  });
+
+  test('a real press on the dot counts once', async ({ page }) => {
+    // Every target lands in the same place, so the button is let go over the next one
+    await page.addInitScript(() => (Math.random = () => 0.5));
+    await openWithClock(page);
+    const press = async () => {
+      const { x, y, width, height } = (await dot(page).boundingBox())!;
+      await page.mouse.click(x + width / 2, y + height / 2);
+    };
+    await press();
+    await expect(page.locator('[data-tally]')).toHaveText('0 hits');
+    for (const tally of ['1 hit, 100%', '2 hits, 100%', '3 hits, 100%']) {
+      await press();
+      await expect(page.locator('[data-tally]')).toHaveText(tally);
+    }
+    // And one beside it is one miss
+    const { x, y, width } = (await dot(page).boundingBox())!;
+    await page.mouse.click(x > page.viewportSize()!.width / 2 ? x - 30 : x + width + 30, y);
+    await expect(page.locator('[data-tally]')).toHaveText('3 hits, 75%');
   });
 
   test('starts from Play too', async ({ page }) => {
@@ -438,6 +478,54 @@ test.describe('the round', () => {
     await expect(hero(page).getByText('0 hits', { exact: true })).toBeVisible();
     await expect(result(page)).toBeHidden();
   });
+
+  test("a late shot can't open the real game", async ({ page }) => {
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 3_600_000);
+    await open(page);
+    await dot(page).dispatchEvent('click', { detail: 1 });
+    await page.clock.runFor(15_000);
+    await expectPhase(page, 'over');
+    const { x, y, width, height } = (await page.getByRole('link', { name: 'See the real game' }).boundingBox())!;
+    const press = () => page.mouse.click(x + width / 2, y + height / 2);
+    await press();
+    await page.clock.runFor(499);
+    await press();
+    await page.waitForTimeout(200);
+    expect(new URL(page.url()).pathname).toBe('/creative/');
+    await page.clock.runFor(1);
+    await press();
+    await page.waitForURL('**/projects/precision-arena/');
+  });
+
+  for (const from of ['the dot', 'Play'] as const)
+    test(`after a round by mouse from ${from}, Space scrolls`, async ({ page, isMobile }) => {
+      await openWithClock(page);
+      const focused = () => page.evaluate(() => document.activeElement!.tagName);
+      const press = async (el: Locator) => {
+        const { x, y, width, height } = (await el.boundingBox())!;
+        await page.mouse.click(x + width / 2, y + height / 2);
+      };
+      await press(from === 'Play' ? play(page) : dot(page));
+      await expectPhase(page, 'playing');
+      if (from === 'the dot') await press(dot(page));
+      await page.clock.runFor(15_000);
+      await expectPhase(page, 'over');
+      expect(await focused()).toBe('BODY');
+      await page.clock.runFor(600);
+      await page.keyboard.press('Space');
+      await expectPhase(page, 'over');
+      if (!isMobile) await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+      await page.waitForTimeout(500); // until the page stops gliding
+
+      // The same when the round is left by scrolling: Space goes on down, and doesn't bring the round back
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await press(play(page));
+      await expectPhase(page, 'playing');
+      await page.evaluate(() => scrollTo({ top: innerHeight, behavior: 'instant' }));
+      await expectPhase(page, 'ready');
+      expect(await focused()).toBe('BODY');
+    });
 
   test('works by keyboard', async ({ page }) => {
     await openWithClock(page);
@@ -548,6 +636,89 @@ test.describe('the round', () => {
     await shoot(dot(page));
     await expectReachable(page, isMobile ? 'phone' : 'laptop');
     await expectPhase(page, 'playing');
+  });
+
+  for (const luck of [0, 0.999999]) {
+    test(`Play always makes room for a round, at ${luck}`, async ({ page }) => {
+      test.setTimeout(90_000); // the test clock is slow in WebKit
+      await page.addInitScript((value) => (Math.random = () => value), luck);
+      await page.clock.install();
+      for (const [width, height] of [[1366, 768], [360, 740], [740, 360]] as const) {
+        await page.setViewportSize({ width, height });
+        for (const share of [0.1, 0.4, 0.6, 0.7, 0.78, 0.83, 0.88]) {
+          const when = `${width} × ${height}, scrolled ${share}`;
+          await open(page);
+          await page.evaluate((share) => scrollTo({ top: innerHeight * share, behavior: 'instant' }), share);
+          await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+          await play(page).evaluate((button: HTMLElement) => button.click());
+          await expectPhase(page, 'playing');
+          await expectReachable(page, when);
+          const { x, y, width: size } = (await dot(page).boundingBox())!;
+          await page.mouse.click(x + size / 2, y + size / 2);
+          await expect(page.locator('[data-tally]'), when).toHaveText('1 hit, 100%');
+          await expectReachable(page, when);
+        }
+        // With all of its 15 seconds
+        await page.clock.runFor(13_000);
+        await expectPhase(page, 'playing');
+        await page.clock.runFor(2_000);
+        await expectPhase(page, 'over');
+      }
+    });
+
+    test(`the dot stays in reach until the round is scrolled away, at ${luck}`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.addInitScript((value) => (Math.random = () => value), luck);
+      for (const [width, height] of [[1366, 768], [360, 740], [740, 360]] as const) {
+        await page.setViewportSize({ width, height });
+        await openWithClock(page);
+        await dot(page).dispatchEvent('click', { detail: 1 });
+        let steps = 0;
+        while ((await hero(page).getAttribute('data-phase')) === 'playing') {
+          // The phase and the places from the same moment
+          const seen = await page.evaluate(() => {
+            const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+            const [target, tally, go, bar] = [box('[data-dot]'), box('[data-tally]'), box('[data-go]'), box('.bar')];
+            return {
+              phase: document.querySelector<HTMLElement>('#henry')!.dataset.phase, scrollY,
+              isIn: target.top >= Math.max(0, bar.bottom) && target.bottom <= Math.min(innerHeight, tally.top, go.top) && target.left >= 0 && target.right <= innerWidth,
+            };
+          });
+          expect(seen.phase !== 'playing' || seen.isIn, `${width} × ${height}, scrolled ${seen.scrollY}`).toBe(true);
+          expect(seen.scrollY).toBeLessThan(height);
+          await page.evaluate((by) => new Promise<void>((done) => {
+            addEventListener('scroll', () => done(), { once: true });
+            scrollBy({ top: by, behavior: 'instant' });
+          }), height / 40);
+          steps++;
+        }
+        await expectPhase(page, 'ready');
+        expect(steps).toBeGreaterThan(10); // a little scrolling doesn't end it
+        expect(await page.evaluate(() => scrollY)).toBeGreaterThan(height / 4); // and nothing pulls the page back
+        await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+        await expectReady(page);
+      }
+    });
+  }
+
+  test('a window with no room for the dot has no round', async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 341, height: 162 }); // the smallest that has
+    await open(page);
+    await play(page).evaluate((button: HTMLElement) => button.click());
+    await expectReachable(page, '341 × 162');
+    await expectPhase(page, 'playing');
+
+    await page.setViewportSize({ width: 600, height: 110 });
+    await expectPhase(page, 'ready');
+    await open(page);
+    const homes = await places(page);
+    await play(page).evaluate((button: HTMLElement) => button.click());
+    await expectPhase(page, 'ready');
+    await page.clock.runFor(16_000);
+    await expectReady(page);
+    await expect(status(page)).toBeEmpty();
+    expect(await places(page)).toEqual(homes);
   });
 
   test('the tally and the time bar fit, however many hits', async ({ page }) => {
@@ -897,6 +1068,25 @@ test.describe('always comes back', () => {
     await expectAtHome(page, homes);
   });
 
+  test('a page kept in memory is put away tidy', async ({ page }) => {
+    await openWithClock(page);
+    const homes = await places(page);
+    await dot(page).dispatchEvent('click', { detail: 1 });
+    await shoot(dot(page));
+    await page.clock.runFor(400);
+    await expect(letters(page).first()).not.toHaveCSS('transform', 'none');
+    // Read at once: a page in memory gets no more frames or timers
+    const after = await page.evaluate(() => {
+      dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      return {
+        phase: document.querySelector<HTMLElement>('#henry')!.dataset.phase,
+        places: [...document.querySelectorAll('#henry b')].map((letter) => (({ left, top }) => ({ left, top }))(letter.getBoundingClientRect())),
+      };
+    });
+    expect(after).toEqual({ phase: 'ready', places: homes });
+    await expectReady(page);
+  });
+
   test('a browser that stops drawing still ends up in the right place', async ({ page }) => {
     // The clock first, because it brings its own frames
     await page.clock.install();
@@ -1124,6 +1314,43 @@ test.describe('with reduced motion', () => {
     await expectReady(page);
     expect(await places(page)).toEqual(homes);
   });
+});
+
+test('reduced motion switched on during a round stops the letters at once', async ({ page }) => {
+  await openWithClock(page);
+  const homes = await places(page);
+  await dot(page).dispatchEvent('click', { detail: 1 });
+  await page.clock.runFor(300);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(letters(page).first()).toBeHidden();
+  for (const letter of await letters(page).all()) await expect(letter).toHaveCSS('transform', 'none');
+  await expectPhase(page, 'playing');
+  await page.evaluate(() => {
+    const moved: string[] = [];
+    new MutationObserver((changes) => changes.forEach(({ target }) => moved.push((target as HTMLElement).style.transform)))
+      .observe(document.querySelector('#henry .name')!, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    Object.assign(window, { moved });
+  });
+  await page.evaluate(() => scrollTo({ top: innerHeight, behavior: 'instant' }));
+  await expectPhase(page, 'ready');
+  await page.clock.runFor(1_000);
+  expect((await page.evaluate(() => (window as unknown as { moved: string[] }).moved)).filter(Boolean)).toEqual([]);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await expectReady(page);
+  expect(await places(page)).toEqual(homes);
+});
+
+test('reduced motion switched off during a round clears the letters away', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWithClock(page);
+  await dot(page).dispatchEvent('click', { detail: 1 });
+  await page.clock.runFor(300);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForTimeout(100); // the page hears of it a moment later
+  await page.clock.runFor(1_900);
+  const { width, height } = page.viewportSize()!;
+  for (const { name, left, right, top, bottom } of await boxes(page, '#henry b'))
+    expect(right < 0 || left > width || bottom < 0 || top > height, `${name}: ${[left, right, top, bottom].map(Math.round)}`).toBe(true);
 });
 
 test('hitting the dot makes dust', async ({ page }) => {

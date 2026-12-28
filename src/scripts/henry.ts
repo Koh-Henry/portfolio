@@ -14,9 +14,9 @@ const longestFrame = 0.032;
 /** When a frame is this late, the browser has stopped drawing */
 const lateFrame = 1000;
 
-/** How much of the first screen has to show for a round to go on */
+/** How much of the first screen has to show for a round, or of the window if that's shorter */
 const enoughToPlay = 0.35;
-/** The least room between the dot and the bar, the tally or an edge, in px */
+/** The least room between a target and the bar, the tally or an edge, in px */
 const dotMargin = 14;
 
 /** A pointer that hasn't moved for this many ms is still, whatever its last speed was */
@@ -90,7 +90,7 @@ export function mountHenry(section: HTMLElement): void {
     frame = 0;
     glass.settle();
     dust.draw(Infinity);
-    if (state.phase !== 'playing') sendHome();
+    if (state.phase !== 'playing' || calm.matches) sendHome();
     draw();
   };
   const wake = () => {
@@ -126,6 +126,7 @@ export function mountHenry(section: HTMLElement): void {
     dotHome = { x: dot.offsetLeft + dot.offsetWidth / 2, y: dot.offsetTop + dot.offsetHeight / 2 };
     laidOutFor = shape();
     if (state.phase === 'playing') {
+      if (!hasRoom()) return stop();
       placeDot(state);
       // Letters that had left may be inside a bigger window
       return wake();
@@ -134,14 +135,24 @@ export function mountHenry(section: HTMLElement): void {
     if (!frame) settle();
   };
 
-  /** Puts the target in the part of the screen that shows, clear of the bar, the tally and the edges */
-  const placeDot = ({ target }: Playing) => {
+  /** Where the middle of a target can go: the part of the first screen that shows, clear of the bar, the tally and the edges */
+  const playArea = () => {
     const margin = dot.offsetWidth / 2 + dotMargin;
+    return {
+      margin,
+      top: Math.max(0, bar.getBoundingClientRect().bottom) + margin,
+      bottom: Math.min(innerHeight, foot.getBoundingClientRect().top) - margin,
+    };
+  };
+  const hasRoom = () => {
+    const { height, bottom: end } = section.getBoundingClientRect();
+    const { top, bottom } = playArea();
+    return bottom >= top && end >= enoughToPlay * Math.min(height, innerHeight);
+  };
+  const placeDot = ({ target }: Playing) => {
+    const { margin, top, bottom } = playArea();
     const area = section.getBoundingClientRect();
-    const top = Math.max(0, bar.getBoundingClientRect().bottom) + margin;
-    const bottom = Math.min(innerHeight, foot.getBoundingClientRect().top) - margin;
-    const y = bottom > top ? top + target.y * (bottom - top) : (top + bottom) / 2;
-    moveDot({ x: margin + target.x * (area.width - 2 * margin), y: y - area.top });
+    moveDot({ x: margin + target.x * (area.width - 2 * margin), y: top + target.y * (bottom - top) - area.top });
   };
 
   /* The letters */
@@ -224,6 +235,8 @@ export function mountHenry(section: HTMLElement): void {
       if (before.phase !== 'playing') {
         show('playing');
         layout();
+        // The window is too small for a round
+        if (state !== next) return;
       } else if (before.target !== next.target) placeDot(next);
       const isHit = before.phase !== 'playing' || before.hits < next.hits;
       if (isHit && !calm.matches) dust.burst(from.x, from.y, dotAt.x, dotAt.y);
@@ -234,18 +247,32 @@ export function mountHenry(section: HTMLElement): void {
     } else if (next.phase === 'over' && before !== next) finish(next);
   };
 
+  const clearScreen = () => scatter(letters, dotHome.x, dotHome.y, Math.random, bounds.width);
+  /** A shot aimed at the last target mustn't press what the result has put there */
+  const isTooSoon = (now: number) => state.phase === 'over' && !canRestart(state, now);
+
   const begin = () => {
     const now = performance.now();
-    if (state.phase === 'playing' || (state.phase === 'over' && !canRestart(state, now))) return;
+    if (state.phase === 'playing' || isTooSoon(now)) return;
+    // Someone who scrolled away and pressed Play wants to play. At once, so the round never waits for the scrolling.
+    if (!hasRoom()) section.scrollIntoView({ behavior: 'instant' });
     hand = null;
     releaseLetters(letters);
-    if (!calm.matches) scatter(letters, dotAt.x, dotAt.y, Math.random);
+    if (!calm.matches) clearScreen();
     status.textContent = 'Round in progress';
     change(start(now, Math.random));
   };
 
+  /** After a round by mouse, Space has to scroll the page again, so the buttons give up the focus. Says if a keyboard has it. */
+  const releaseFocus = () => {
+    const focused = [dot, play].find((button) => button === document.activeElement);
+    if (focused?.matches(':focus-visible')) return true;
+    focused?.blur();
+    return false;
+  };
+
   const finish = (round: Over) => {
-    const wasOnDot = document.activeElement === dot;
+    const isByKeyboard = releaseFocus();
     const percent = accuracy(round);
     const seconds = secondsPerHit(round);
     const each = seconds === null ? [] : [`${seconds.toFixed(2)} s each`];
@@ -258,27 +285,30 @@ export function mountHenry(section: HTMLElement): void {
     glass.pour(percent ?? 0);
     if (calm.matches) glass.settle();
     // The dot is gone, so the keyboard needs somewhere to be
-    if (wasOnDot) play.focus({ preventScroll: true });
+    if (isByKeyboard) play.focus({ preventScroll: true });
     wake();
   };
 
   /** Back to the name, both lines and Play, however far the round or the result had got */
   const stop = () => {
     if (state.phase === 'ready') return;
+    releaseFocus();
     change({ phase: 'ready' });
     show('ready');
     status.textContent = '';
     releaseLetters(letters);
     // Before the layout, which puts letters that aren't moving straight home
-    wake();
+    if (!calm.matches) wake();
     layout();
   };
 
   /* What starts it all */
 
   name.addEventListener('pointerdown', grab);
-  // After Select all, the browser would drag the selection instead of the letter
-  name.addEventListener('mousedown', (event) => event.preventDefault());
+  // After Select all, the browser would drag the selection instead of the letter. The middle button still scrolls.
+  name.addEventListener('mousedown', (event) => {
+    if (event.button === 0) event.preventDefault();
+  });
   section.addEventListener('pointermove', follow, { passive: true });
   section.addEventListener('pointerup', ({ pointerId }) => {
     if (pointerId === hand?.pointerId) letGo(false);
@@ -302,18 +332,25 @@ export function mountHenry(section: HTMLElement): void {
     begin();
     if (detail === 0 && state.phase === 'playing') dot.focus({ preventScroll: true });
   });
+  find('[data-result] a').addEventListener('click', (event) => {
+    if (isTooSoon(performance.now())) event.preventDefault();
+  });
   for (const button of [dot, play])
     button.addEventListener('keydown', (event) => {
       if (event.repeat && ['Enter', ' '].includes(event.key)) event.preventDefault();
     });
 
+  // The target keeps to what still shows, and once it has no room there the round is over
+  addEventListener('scroll', () => {
+    if (state.phase !== 'playing') return;
+    if (hasRoom()) placeDot(state);
+    else stop();
+  }, { passive: true });
   new IntersectionObserver((entries) => {
-    const { isIntersecting, intersectionRatio } = entries.at(-1)!;
-    if (state.phase === 'playing' && intersectionRatio < enoughToPlay) stop();
-    if (isIntersecting) return;
+    if (entries.at(-1)!.isIntersecting) return;
     stop();
     settle();
-  }, { threshold: [0, enoughToPlay] }).observe(section);
+  }).observe(section);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
     if (state.phase === 'playing') stop();
@@ -326,7 +363,11 @@ export function mountHenry(section: HTMLElement): void {
   });
 
   calm.addEventListener('change', () => {
-    if (state.phase !== 'playing') settle();
+    settle();
+    // The styles show the letters again, in the middle of a round
+    if (calm.matches || state.phase !== 'playing') return;
+    clearScreen();
+    wake();
   });
   addEventListener('resize', layout);
   // The event can come before the last change: a phone settles on its new height, and Play grows or shrinks
@@ -362,7 +403,7 @@ function fitName(title: HTMLElement, glyphs: HTMLElement[], dot: HTMLElement, fo
     room,
     ideal: largest,
     max: largest,
-    min: innerWidth <= 760 ? 50 : 100,
+    min: innerWidth <= 760 ? 60 : 100,
     tail: (size) => 2 * Math.max(26, Math.min(size * 0.095, 46)) + size * 0.02,
   });
   Object.assign(title.style, { fontSize: `${size}px`, fontStretch: `${stretch}%` });
