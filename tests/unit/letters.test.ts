@@ -97,6 +97,30 @@ test('a held letter shoves others aside without giving way, and keeps the page a
   expect(l[3]!.x).toBeGreaterThan(l[3]!.homeX + 5);
 });
 
+test.each([
+  { window: '1366 × 650', homeY: 299, within: bounds },
+  // Too short for the letters, so they're squeezed between the bar and the words
+  { window: '1366 × 300', homeY: 138, within: { width: 1366, top: 55, bottom: 240 } },
+])('every letter finishes upright at $window', ({ homeY, within }) => {
+  let worstLean = 0;
+  for (let seed = 0; seed < 300; seed++) {
+    const l = henry().map((x) => ({ ...x, y: homeY, homeY })), r = seeded(seed);
+    throwLetter(l[seed % 5]!, (r() - 0.5) * 6_400, (r() - 0.5) * 6_400);
+    let moving = true;
+    for (let i = 0; moving && i < 30 * 120; i++) moving = step(l, within, 1 / 120, false, r);
+    expect(moving).toBe(false);
+    for (const { angle } of l) worstLean = Math.max(worstLean, Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))));
+  }
+  expect((worstLean * 180) / Math.PI).toBeLessThanOrEqual(0.2);
+});
+
+test('a letter upside down is still moving, and turns upright', () => {
+  const l = henry(); l[2]!.angle = Math.PI - 0.001;
+  expect(step(l, bounds, 1 / 60, false, seeded())).toBe(true);
+  run(l, 20);
+  expect(Math.cos(l[2]!.angle)).toBeCloseTo(1, 4);
+});
+
 test('a round clears the screen', () => {
   const l = henry(); scatter(l, 1293, 383, seeded()); run(l, 2.5, undefined, true);
   for (const x of l) expect(x.x < -x.width / 2 || x.x > 1366 + x.width / 2 || x.y < -x.height || x.y > 650 + x.height).toBe(true);

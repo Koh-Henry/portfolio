@@ -39,12 +39,14 @@ const fastestSpin = 6;
 const tapSpeed = 620;
 const tapSpinJitter = 5;
 
-/** Slower and closer than this, a letter is at rest */
-const [restSpeed, restSpin, restDistance] = [4, 0.02, 0.4];
+/** A letter is at rest when it's slower, closer to home and nearer upright than this */
+const [restSpeed, restSpin, restDistance, restLean] = [4, 0.02, 0.4, 0.003];
 
 const clamp = (v: number, least: number, most: number) => Math.max(least, Math.min(most, v));
 const mix = (a: number, b: number, share: number) => a + (b - a) * share;
 const smooth = (t: number) => t * t * (3 - 2 * t);
+/** How far an angle is from the nearest whole number of turns */
+const lean = (angle: number) => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
 
 /** Letters push each other as if they were circles this big */
 const radius = (l: Letter) => Math.min(l.width * 0.47, l.height * 0.5);
@@ -127,8 +129,9 @@ function move(l: Letter, bounds: Bounds, dt: number, playing: boolean, random: R
     l.y = clamp(l.y, high, low);
   }
 
+  // A swing stops turning for a moment at each end, so slow isn't enough: it has to be upright too
   return Math.hypot(l.vx, l.vy) > restSpeed || Math.abs(l.spin) > restSpin || l.free > 0 ||
-    Math.hypot(l.x - l.homeX, l.y - l.homeY) > restDistance;
+    Math.hypot(l.x - l.homeX, l.y - l.homeY) > restDistance || lean(l.angle) > restLean;
 }
 
 /** Keeps two letters apart, and passes speed from one to the other. A held letter doesn't give way. */
