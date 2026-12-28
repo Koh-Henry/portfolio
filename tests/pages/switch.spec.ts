@@ -456,6 +456,72 @@ test('a link from another page lands in its place at once', async ({ page }) => 
   expect(Math.abs((await place(page)) - arrival.y)).toBeLessThanOrEqual(1);
 });
 
+/** The page at this path shows, but isn't done until the function this returns is called: a script at its end takes its time */
+async function holdBack(page: Page, path: string) {
+  let finish = () => {};
+  const isDone = new Promise<void>((done) => (finish = done));
+  await page.route('**/late.js', async (route) => {
+    await isDone;
+    await route.fulfill({ contentType: 'text/javascript', body: '' });
+  });
+  await page.route(({ pathname }) => pathname === path, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace('<i id="ready">', '<script type="module" src="/late.js"></script>$&') });
+  });
+  return finish;
+}
+
+for (const [link, address, current] of [['.bar nav a[href$="#experience"]', '/#experience', undefined], ['.switch', '/creative/#wintrade', '2']] as const) {
+  const [path, id] = address.split('#') as [string, string];
+
+  test(`and a link to ${address} does so even when the page shows before its scripts have run`, async ({ page }) => {
+    const finish = await holdBack(page, path);
+    await open(page, '/projects/wintrade/');
+    await page.locator(link).evaluate((link: HTMLElement) => link.click());
+    await page.waitForURL(`**${address}`, { waitUntil: 'commit' });
+    const { arrival } = await journey(page);
+    expect(await page.evaluate(() => document.readyState)).not.toBe('complete');
+    finish();
+    await page.waitForLoadState();
+    await twoFrames(page);
+    expect(arrival).toMatchObject({ path: address, hasTransition: true, current });
+    expect(arrival.y).toBeGreaterThan(300);
+    expect(Math.abs((await place(page)) - arrival.y)).toBeLessThanOrEqual(1);
+  });
+
+  test.describe(() => {
+    // Playwright's phones have no wheel
+    test.use({ isMobile: false });
+
+    test(`and a visitor who scrolls on from ${address} before that isn't taken back`, async ({ page }) => {
+      const finish = await holdBack(page, path);
+      await page.goto(address, { waitUntil: 'commit' });
+      await expect.poll(() => place(page)).toBeGreaterThan(300);
+      const landed = await place(page);
+      await page.mouse.move(100, 300);
+      await page.mouse.wheel(0, -200);
+      await expect.poll(() => place(page)).toBe(landed - 200);
+      expect(await page.evaluate(() => document.readyState)).not.toBe('complete');
+      finish();
+      await page.waitForLoadState();
+      await twoFrames(page);
+      expect(await place(page)).toBe(landed - 200);
+      // The address still says where they came in
+      await expect(page).toHaveURL(new RegExp(`${path}#${id}$`));
+    });
+  });
+}
+
+test('and Tab goes on from there', async ({ page }) => {
+  const finish = await holdBack(page, '/creative/');
+  await page.goto('/creative/#wintrade', { waitUntil: 'commit' });
+  await expect.poll(() => place(page)).toBeGreaterThan(300);
+  finish();
+  await page.waitForLoadState();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Look inside WinTrade' })).toBeFocused();
+});
+
 test.describe('the address', () => {
   test('has the project once its stage is on screen, so Back returns to the same place each time', async ({ page }) => {
     await open(page, '/creative/');

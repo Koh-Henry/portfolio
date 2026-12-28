@@ -37,6 +37,11 @@ const address = new URL(Astro.url.pathname, Astro.site);
     {/* Hold the first paint until the whole page is there, so page transitions never see half of it */}
     <link rel="expect" href="#ready" blocking="render" />
     <script is:inline>document.documentElement.classList.add('js');</script>
+    {/*
+      Chrome and Safari go to the place in the address once the scripts have run, and can show the page before that. So the
+      script below goes there right before the first frame (`land`). If the browser then did it again, it would take back a
+      visitor who has started to scroll, so it only may if the place has moved since (`shouldStay`).
+    */}
     <script is:inline data-pictures={JSON.stringify(pictureOn)}>
       // Page changes. The switch opens the other side out of its knob, and a picture that both pages show travels between them.
       // It's here because a page is revealed before its other scripts have run.
@@ -82,6 +87,28 @@ const address = new URL(Astro.url.pathname, Astro.site);
             const link = event.target.closest('a[href]');
             if (link?.origin === location.origin && !event.defaultPrevented) leave(link.href);
           });
+
+        const cameBy = performance.getEntriesByType('navigation')[0]?.type;
+        /** Whether the visitor belongs where they are, and not at the place in the address */
+        let shouldStay = () => cameBy === 'back_forward';
+        // A link from another page lands in its place. Only links within the page glide.
+        if (location.hash) {
+          root.style.scrollBehavior = 'auto';
+          addEventListener('load', () => requestAnimationFrame(() => root.style.removeProperty('scroll-behavior')));
+          const land = () => {
+            const target = document.getElementById(location.hash.slice(1));
+            if (!target) return;
+            // Tab goes on from there
+            target.tabIndex = -1;
+            target.focus({ focusVisible: false });
+            target.removeAttribute('tabindex');
+            target.scrollIntoView();
+            const place = () => scrollY + target.getBoundingClientRect().top;
+            const before = place();
+            shouldStay = () => Math.abs(place() - before) < 1;
+          };
+          if (cameBy === 'navigate') addEventListener('pagereveal', land, { once: true });
+        }
 
         addEventListener('pagereveal', ({ viewTransition }) => {
           forget();
@@ -143,19 +170,14 @@ const address = new URL(Astro.url.pathname, Astro.site);
           seen.decode().then(() => (frame.style.backgroundImage = `url("${seen.currentSrc}")`), () => {});
         };
 
-        // A link from another page lands in its place. Only links within the page glide.
-        if (location.hash) {
-          root.style.scrollBehavior = 'auto';
-          addEventListener('load', () => requestAnimationFrame(() => root.style.removeProperty('scroll-behavior')));
-        }
         // Safari takes a visitor who comes back to where they were, and also to the place in the address, in either order.
         // It looks for that place once, right after this event. So for just that moment, the address has none.
-        if (performance.getEntriesByType('navigation')[0]?.type === 'back_forward')
-          addEventListener('DOMContentLoaded', () => {
-            const { href } = location;
-            history.replaceState(null, '', href.split('#')[0]);
-            setTimeout(() => history.replaceState(null, '', href));
-          });
+        addEventListener('DOMContentLoaded', () => {
+          if (!shouldStay()) return;
+          const { href } = location;
+          history.replaceState(null, '', href.split('#')[0]);
+          setTimeout(() => history.replaceState(null, '', href));
+        });
       }
     </script>
     {
