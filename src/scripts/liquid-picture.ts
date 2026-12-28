@@ -15,6 +15,11 @@ function layOut(from: number, to: number, size: number, density: number) {
   return { start: start - from, length: end - start, pixels: pixel(end), first: pixel(middle - size / 2), last: pixel(middle + size / 2) };
 }
 
+/** A bitmap takes up memory until it's closed. The picture on the page isn't one, and stays. */
+const letGo = (source: CanvasImageSource | null) => {
+  if (source && 'close' in source) source.close();
+};
+
 /** Draws a picture just as the page shows it, with the liquid's holes in it */
 export function mountLiquidPicture(canvas: HTMLCanvasElement) {
   const front = canvas.getContext('2d')!;
@@ -45,11 +50,12 @@ export function mountLiquidPicture(canvas: HTMLCanvasElement) {
 
       const now = JSON.stringify([picture.currentSrc, x, y]);
       if (now === layout) return true;
+      this.clear();
       layout = now;
-      source = null;
       place = [x.first, y.first, x.last - x.first, y.last - y.first];
       const take = (from: CanvasImageSource) => {
-        if (now !== layout) return;
+        // It can come too late. If two were asked for, taking the second as well would empty the canvas.
+        if (now !== layout || source) return letGo(from);
         source = from;
         [canvas.width, canvas.height] = [x.pixels, y.pixels];
         Object.assign(canvas.style, { left: `${x.start}px`, top: `${y.start}px`, width: `${x.length}px`, height: `${y.length}px` });
@@ -59,7 +65,7 @@ export function mountLiquidPicture(canvas: HTMLCanvasElement) {
       // Firefox makes a picture smaller with more care on a page than on a canvas, but as a bitmap it comes out the same
       if (isSmooth) take(picture);
       else createImageBitmap(picture)
-        .then((whole) => (whole.width > resizeWidth ? createImageBitmap(whole, { resizeWidth, resizeHeight, resizeQuality: 'high' }) : whole))
+        .then((whole) => (whole.width > resizeWidth ? createImageBitmap(whole, { resizeWidth, resizeHeight, resizeQuality: 'high' }).finally(() => whole.close()) : whole))
         .then(take, () => take(picture));
       return true;
     },
@@ -75,7 +81,8 @@ export function mountLiquidPicture(canvas: HTMLCanvasElement) {
       front.globalCompositeOperation = 'destination-out';
       front.drawImage(mask, 0, 0, canvas.width, canvas.height);
     },
-    clear() {
+    clear(): void {
+      letGo(source);
       layout = '';
       source = null;
     },

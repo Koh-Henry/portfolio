@@ -1088,6 +1088,117 @@ test.describe('the picture', () => {
   });
 });
 
+test.describe('the bitmaps Firefox draws the picture from', () => {
+  test.skip(({ browserName }) => browserName !== 'firefox', 'the others draw the picture itself');
+  // Here the picture is larger than the slab, so there's a whole one and a small one
+  test.use({ viewport: { width: 1366, height: 768 } });
+
+  type Bitmaps = { made: ImageBitmap[]; late: (() => void)[]; isLate: boolean };
+  let errors: string[] = [];
+
+  test.beforeEach(async ({ page }) => {
+    errors = [];
+    // Drawing from a closed one is an error
+    page.on('pageerror', ({ message }) => errors.push(message));
+    await page.addInitScript(() => {
+      const bitmaps: Bitmaps = { made: [], late: [], isLate: false };
+      const make = window.createImageBitmap as (...given: unknown[]) => Promise<ImageBitmap>;
+      const makeAndNote = async (...given: unknown[]) => {
+        const bitmap = await make.apply(window, given);
+        bitmaps.made.push(bitmap);
+        if (bitmaps.isLate) await new Promise<void>((done) => bitmaps.late.push(done));
+        return bitmap;
+      };
+      Object.assign(window, { bitmaps, createImageBitmap: makeAndNote });
+    });
+    await openStopped(page);
+  });
+  test.afterEach(() => expect(errors).toEqual([]));
+
+  /** How many still take up memory. A closed one has no width. */
+  const expectKept = (page: Page, count: number, when: string) =>
+    expect.poll(() => page.evaluate(() => (window as unknown as { bitmaps: Bitmaps }).bitmaps.made.filter(({ width }) => width).length), { message: when }).toBe(count);
+  /** From now on they come only when the test lets them */
+  const holdBack = (page: Page) => page.evaluate(() => void ((window as unknown as { bitmaps: Bitmaps }).bitmaps.isLate = true));
+  const isWaiting = (page: Page, count: number) => expect.poll(() => page.evaluate(() => (window as unknown as { bitmaps: Bitmaps }).bitmaps.late.length)).toBe(count);
+  const letCome = (page: Page) =>
+    page.evaluate(() => {
+      const { bitmaps } = window as unknown as { bitmaps: Bitmaps };
+      bitmaps.isLate = false;
+      for (const come of bitmaps.late.splice(0)) come();
+    });
+
+  test('are closed when the slab is done with them', async ({ page }) => {
+    for (const pass of [1, 2]) {
+      await cross(page);
+      await runTo(page, 'parting');
+      expect(await page.evaluate(() => (window as unknown as { bitmaps: Bitmaps }).bitmaps.made.length)).toBe(pass * 2);
+      await expectKept(page, 1, `parted, pass ${pass}`);
+      await runTo(page, 'closed');
+      await expectKept(page, 0, `closed, pass ${pass}`);
+      await page.mouse.move(4, 300);
+    }
+    await button(page).click();
+    await runTo(page, 'open');
+    await expectKept(page, 1, 'open, ready for closing');
+    // Another size needs another one
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await button(page).click();
+    await runTo(page, 'parting');
+    await expectKept(page, 1, 'in another size');
+    await runTo(page, 'closed');
+    await expectKept(page, 0, 'closed again');
+  });
+
+  test('are closed too when they come late', async ({ page }) => {
+    await holdBack(page);
+    await cross(page);
+    await page.clock.runFor(32);
+    await isWaiting(page, 1);
+    // A second later the slab gives up
+    await page.clock.runFor(1_200);
+    await expectClosed(page);
+    await letCome(page);
+    await expectKept(page, 0, 'after it gave up');
+
+    await holdBack(page);
+    await button(page).click();
+    await page.clock.runFor(32);
+    await isWaiting(page, 1);
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await page.clock.runFor(32);
+    await isWaiting(page, 2);
+    await letCome(page);
+    await runTo(page, 'open');
+    await expectKept(page, 1, 'after the size changed');
+  });
+
+  test('come twice for the same size, and only the first counts', async ({ page }) => {
+    await holdBack(page);
+    await cross(page);
+    await page.clock.runFor(32);
+    await isWaiting(page, 1);
+    await page.clock.runFor(1_200);
+    await cross(page);
+    await page.clock.runFor(32);
+    await isWaiting(page, 2);
+    // The second would empty the canvas while the picture parts
+    await page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-liquid]')!;
+      const { set, get } = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width')!;
+      const own = window as unknown as { emptied: number };
+      own.emptied = 0;
+      Object.defineProperty(canvas, 'width', { get, set(value) { own.emptied++; set!.call(this, value); } });
+    });
+    await letCome(page);
+    await expectKept(page, 1, 'one of the two');
+    await runTo(page, 'parting');
+    expect(await page.evaluate(() => (window as unknown as { emptied: number }).emptied)).toBe(1);
+    await runTo(page, 'closed');
+    await expectKept(page, 0, 'closed');
+  });
+});
+
 test('at rest it asks for no frames', async ({ page, isMobile }) => {
   await page.addInitScript(() => {
     const count = { frames: 0 };
