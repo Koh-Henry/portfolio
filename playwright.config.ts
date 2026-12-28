@@ -20,7 +20,8 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
   },
   projects: [
-    { name: 'laptop', use: { ...devices['Desktop Chrome'], viewport: laptop } },
+    // On Linux, headless Chromium rounds each letter's width to whole pixels, so a line fitted to its room comes out a little too wide
+    { name: 'laptop', use: { ...devices['Desktop Chrome'], viewport: laptop, launchOptions: { args: ['--font-render-hinting=none'] } } },
     { name: 'phone', use: { browserName: 'webkit', viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: laptop }, testMatch: /(shell|formal|project|diagram|creative|henry|stage|look-inside|switch)\.spec\.ts/ },
   ],
