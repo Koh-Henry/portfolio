@@ -161,6 +161,35 @@ test.describe('the bar', () => {
     await expect(currentLinks(page)).toHaveText(['Projects']);
     await page.getByRole('link', { name: 'Henry', exact: true }).click();
     await expect(currentLinks(page)).toHaveText(['Henry']);
+
+    // From the end of the page, the way up passes the other sections first
+    await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+    await page.getByRole('link', { name: 'Projects' }).click();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await expect(currentLinks(page)).toHaveText(['Projects']);
+  });
+
+  test('forgets that Projects was asked for once the visitor scrolls away', async ({ page, isMobile }) => {
+    // WebKit has no wheel to send to a phone
+    const move = (distance: number) =>
+      isMobile
+        ? page.evaluate((top) => scrollBy({ top, behavior: 'instant' }), distance)
+        : page.mouse.wheel(0, distance);
+    const place = () => page.evaluate(() => scrollY);
+    const projects = page.getByRole('link', { name: 'Projects' });
+    await page.goto('/');
+    await projects.click();
+    await expect(currentLinks(page)).toHaveText(['Projects']);
+
+    await move(1200);
+    await expect.poll(place).toBeGreaterThan(1000);
+    await move(-3000);
+    await expect.poll(place).toBe(0);
+    await expect(currentLinks(page)).toHaveText(['Henry']);
+
+    // The address already ends in #projects by now, and asking again still counts
+    await projects.click();
+    await expect(currentLinks(page)).toHaveText(['Projects']);
   });
 
   test('Contact opens, copies and closes', async ({ page, context, browserName }) => {
@@ -200,6 +229,22 @@ test.describe('the bar', () => {
     await page.keyboard.press('Escape');
     await expect(address).toBeHidden();
     await expect(contact).toBeFocused();
+  });
+
+  test('clicking away from Contact leaves the keyboard with the page', async ({ page }) => {
+    await page.goto('/');
+    const contact = page.getByRole('button', { name: 'Contact' });
+    const menu = page.locator('.menu');
+    await contact.click();
+    await expect(menu).toBeVisible();
+    // The empty margin beside the greeting
+    await page.mouse.click(5, 300);
+    await expect(menu).toBeHidden();
+    await expect(contact).not.toBeFocused();
+
+    await page.keyboard.press('Space');
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);
+    await expect(menu).toBeHidden();
   });
 
   test('the keyboard reaches everything, and focus keeps its corners', async ({ page, isMobile }) => {

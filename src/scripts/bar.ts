@@ -13,6 +13,10 @@ function markPlace(nav: HTMLElement): void {
   const experience = document.getElementById('experience');
   const about = document.getElementById('about');
   let now = -1;
+  // The first project is already in view at the top, so asking for Projects may not scroll at all.
+  // The request counts until the page moves down past the greeting: going to Projects only ever moves it up.
+  let askedForProjects = false;
+  let lastScroll = 0;
 
   const mark = (wanted: number) => {
     // Phones hide the last links, and Projects stands in for them
@@ -34,11 +38,17 @@ function markPlace(nav: HTMLElement): void {
     // Project pages have no sections to follow
     if (!experience || !about) return mark(start);
     const passed = (section: HTMLElement) => section.getBoundingClientRect().top < innerHeight * 0.45;
+    const pastGreeting = scrollY > 140;
+    if (pastGreeting && scrollY > lastScroll) askedForProjects = false;
+    lastScroll = scrollY;
     const atEnd = scrollY > 0 && scrollY + innerHeight > document.documentElement.scrollHeight - 4;
     if (passed(about) || atEnd) mark(3);
     else if (passed(experience)) mark(2);
-    // The first project is already in view at the top, so asking for Projects may not scroll at all
-    else mark(scrollY > 140 || location.hash === '#projects' ? 1 : 0);
+    else mark(pastGreeting || askedForProjects ? 1 : 0);
+  };
+  const readAddress = () => {
+    askedForProjects = location.hash === '#projects';
+    spy();
   };
   const placeAgain = () => {
     now = -1;
@@ -46,10 +56,12 @@ function markPlace(nav: HTMLElement): void {
   };
 
   addEventListener('scroll', spy, { passive: true });
-  addEventListener('hashchange', spy);
+  addEventListener('hashchange', readAddress);
+  // Asking twice in a row doesn't change the address
+  links[1]!.addEventListener('click', readAddress);
   addEventListener('resize', placeAgain);
   document.fonts.ready.then(placeAgain);
-  placeAgain();
+  readAddress();
 }
 
 function mountContact(contact: HTMLElement, menu: HTMLElement): void {
@@ -72,10 +84,8 @@ function mountContact(contact: HTMLElement, menu: HTMLElement): void {
     if ((event as ToggleEvent).newState === 'open') place();
   });
   addEventListener('resize', place);
-  // Safari doesn't focus a button on click, so there it has nothing to go back to when the menu closes
-  menu.addEventListener('toggle', (event) => {
-    if ((event as ToggleEvent).newState === 'closed' && document.activeElement === document.body) contact.focus({ preventScroll: true });
-  });
+  // Safari doesn't focus a button on click, and Escape only returns focus that was in the menu
+  for (const button of [contact, copy]) button.addEventListener('click', () => button.focus());
 
   mail.hidden = true;
   copy.hidden = false;
