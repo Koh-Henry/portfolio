@@ -21,9 +21,10 @@ export function mountDiagram(root: HTMLElement): void {
   const act = (action: DiagramAction) => {
     const before = state;
     state = update(diagram, before, action);
-    if (state.part === before.part && state.step === before.step) return;
-
     const part = parts.get(state.part)!;
+    // It may have been scrolled away since it was chosen
+    if (state.part === before.part && state.step === before.step) return scroller.show(part);
+
     const now = view(diagram, state);
     for (const [id, { dataset, firstElementChild }] of parts) {
       firstElementChild!.setAttribute('aria-pressed', `${id === state.part}`);
@@ -83,8 +84,9 @@ function ignoreStrayClicks() {
   return ({ currentTarget, timeStamp: time, clientX: x, clientY: y, detail }: MouseEvent): boolean => {
     const isKeyboard = detail === 0;
     const isQuick = !isKeyboard && time - last.time < 400 && Math.hypot(x - last.x, y - last.y) < 8;
-    last = { time, x, y };
     if (isQuick && currentTarget !== aimedAt) return false;
+    // An ignored click doesn't count here, or steady clicking would never get anywhere
+    last = { time, x, y };
     aimedAt = currentTarget;
     return true;
   };
@@ -138,41 +140,50 @@ function mountDot(dot: HTMLElement): (part: HTMLElement) => void {
   };
 }
 
-/** Scrolls a part to the middle of the free space, but only when the bar, the panel or the window's edge covers it */
+/**
+ * Scrolls a part to the middle of the free space, but only when the bar, the panel or the window's edge covers it.
+ * The page also stays where all of the panel shows.
+ */
 function mountScroller(sheet: HTMLElement) {
-  const diagram = sheet.closest('.arch')!;
+  const panel = sheet.parentElement!;
+  const diagram = panel.parentElement!;
   let goal = scrollY;
   let sentAt = -Infinity;
   let isWatched = false;
   let width = page.clientWidth;
 
   const isScrolling = () => Math.abs(scrollY - goal) > 2 && performance.now() - sentAt < 1000;
-  const freeSpace = (part: DOMRect) => {
-    const box = sheet.getBoundingClientRect();
-    const isAbovePanel = box.left < part.right;
-    return {
-      isAbovePanel,
-      // The dot reaches a little above its part
-      top: parseFloat(getComputedStyle(page).scrollPaddingTop) + 8,
-      // The panel stops 10px above the edge, and the diagram fades out over the 20px above it
-      bottom: innerHeight - (isAbovePanel ? box.height + 30 : 16),
-    };
-  };
+  const isUnderDiagram = () => sheet.getBoundingClientRect().left < diagram.firstElementChild!.getBoundingClientRect().right;
+  const freeSpace = () => ({
+    // The dot reaches a little above its part
+    top: parseFloat(getComputedStyle(page).scrollPaddingTop) + 8,
+    // The panel stops 10px above the edge, and the diagram fades out over the 20px above it
+    bottom: innerHeight - (isUnderDiagram() ? sheet.offsetHeight + 30 : 16),
+  });
   const isClear = (part: HTMLElement) => {
     const box = part.getBoundingClientRect();
-    const free = freeSpace(box);
+    const free = freeSpace();
     return box.top >= free.top && box.bottom <= free.bottom;
+  };
+  /** The panel sticks to the window, but it can't leave the diagram. Outside these two places, part of it is out of view. */
+  const panelShows = () => {
+    const { top, bottom } = diagram.getBoundingClientRect();
+    const space = panel.offsetHeight;
+    if (isUnderDiagram()) return { from: scrollY + top + space + 30 - innerHeight, to: scrollY + bottom + 10 - innerHeight };
+    const stuckAt = parseFloat(getComputedStyle(panel).top);
+    return { from: scrollY + top - Math.max(stuckAt, innerHeight - space), to: scrollY + bottom - space - stuckAt };
   };
   const show = (part: HTMLElement, behavior: ScrollBehavior = 'auto') => {
     isWatched = true;
     // While the page is still moving, a part that's clear now may not be when it stops
-    if (isClear(part) && !isScrolling()) return;
+    const canStay = isClear(part) && !isScrolling();
     const box = part.getBoundingClientRect();
-    const free = freeSpace(box);
-    const middle = scrollY + (box.top + box.bottom - free.top - free.bottom) / 2;
-    // Any further, and the panel would leave the bottom of the screen and take Next away from under a thumb
-    const end = free.isAbovePanel ? scrollY + diagram.getBoundingClientRect().bottom + 10 : page.scrollHeight;
-    goal = Math.max(0, Math.min(middle, end - innerHeight));
+    const free = freeSpace();
+    const wanted = canStay ? scrollY : scrollY + (box.top + box.bottom - free.top - free.bottom) / 2;
+    const { from, to } = panelShows();
+    const place = Math.max(0, Math.min(Math.max(wanted, from), to, page.scrollHeight - innerHeight));
+    if (canStay && Math.abs(place - scrollY) < 1) return;
+    goal = place;
     sentAt = performance.now();
     scrollTo({ top: goal, behavior });
   };

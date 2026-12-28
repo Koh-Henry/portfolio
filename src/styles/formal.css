@@ -271,8 +271,8 @@ td b { font-weight: 600; }
   .panel { top: auto; bottom: 10px; z-index: 3; align-items: end; margin-top: 20px; pointer-events: none; }
   .sheet { position: relative; gap: 12px; padding: 14px 16px 16px; }
   .sheet:not(.room) { pointer-events: auto; }
-  /* The diagram fades out under it */
-  .sheet::before { content: ""; position: absolute; z-index: -1; inset: -21px -1px -11px; background: linear-gradient(transparent, var(--page) 20px); pointer-events: none; }
+  /* The diagram fades out under it, with the dot, which sticks out a little on the left */
+  .sheet::before { content: ""; position: absolute; z-index: -1; inset: -21px -5px -11px; background: linear-gradient(transparent, var(--page) 20px); pointer-events: none; }
 }
 /* On a phone held sideways, all of it has to fit beside the diagram */
 @media (min-width: 561px) and (max-height: 500px) {
@@ -281,12 +281,20 @@ td b { font-weight: 600; }
   .layer { padding: 8px; border-radius: 14px; }
   .parts { gap: 6px; }
   .part button { padding-inline: 4px; font-size: 1rem; }
+}
+/* The panel has to leave room for a part on a low screen */
+@media (min-width: 561px) and (max-height: 500px), (max-height: 400px) {
   .sheet { gap: 10px; padding: 12px 14px 14px; font-size: 1rem; line-height: 1.35; }
   .sheet h3, .room i::before { margin-bottom: 2px; font-size: 1.25rem; }
   .run { height: 44px; }
 }
+/* The largest phones held sideways need the room more than the contents list */
+@media (min-width: 821px) and (max-width: 960px) and (max-height: 500px) {
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .toc { display: none; }
+}
 /* The contents list leaves the least room just before it goes */
-@media (min-width: 821px) and (max-width: 960px) {
+@media (min-width: 821px) and (max-width: 960px) and (min-height: 501px) {
   .cols { gap: 32px; }
   .cols .arch { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; }
   .cols .layer { padding: 8px; border-radius: 14px; }

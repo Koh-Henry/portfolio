@@ -44,24 +44,31 @@ async function expectPart(page: Page, label: string) {
   expect(await distance(page)).toBeLessThan(4);
 }
 
-/** What the panel, the bar and the window leave of the part being explained */
-const clearance = (page: Page) =>
-  page.evaluate(() => {
-    const part = document.querySelector('#architecture [aria-pressed="true"]')!.getBoundingClientRect();
-    const covers = (selector: string) => {
-      const other = document.querySelector(selector)!.getBoundingClientRect();
-      return other.left < part.right && other.right > part.left && other.top < part.bottom && other.bottom > part.top;
-    };
-    return { inView: part.top >= 0 && part.bottom <= innerHeight, panel: covers('.sheet:not(.room)'), bar: covers('.bar nav') || covers('.side') };
-  });
-const clear = { inView: true, panel: false, bar: false };
+/** Whether all of the part being explained is in view, and the panel's title and main button with it. Runs in the page. */
+function look() {
+  const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+  const barEnd = Math.max(box('.bar nav').bottom, box('.side').bottom);
+  const [part, sheet, title] = [box('#architecture [aria-pressed="true"]'), box('.sheet:not(.room)'), box('.sheet:not(.room) h3')];
+  const button = box('.step-on:not([hidden]), .run:not(.following) .follow');
+  const isBehindPanel = sheet.left < part.right && sheet.right > part.left && sheet.top < part.bottom && sheet.bottom > part.top;
+  return {
+    part: part.top >= barEnd && part.bottom <= innerHeight && !isBehindPanel,
+    title: title.top >= barEnd && title.bottom <= innerHeight,
+    button: button.top >= barEnd && button.bottom <= innerHeight,
+  };
+}
+const clearance = (page: Page) => page.evaluate(look);
+const clear = { part: true, title: true, button: true };
+
+// Phones held sideways, from narrow to wide, and the lowest one
+const sideways = [[533, 320], [568, 320], [658, 320], [740, 360], [802, 293], [840, 312], [863, 360]] as const;
 
 async function follow(page: Page, diagram: Diagram, atEachStep: (step: Diagram['steps'][number], index: number) => Promise<void>) {
   await button(page, diagram.follow).click();
   for (const [index, step] of diagram.steps.entries()) {
-    await atEachStep(step, index);
     // The page may be scrolling to the step
     await settle(page);
+    await atEachStep(step, index);
     if (index < diagram.steps.length - 1) await button(page, 'Next').click();
   }
 }
@@ -135,7 +142,6 @@ for (const id of projects) {
       const diagram = await open(page, id);
       expect(await distance(page)).toBeLessThan(4);
       await follow(page, diagram, async () => {
-        await settle(page);
         expect(await distance(page)).toBeLessThan(4);
       });
     });
@@ -190,16 +196,15 @@ for (const id of projects) {
       expect(await heard()).toEqual(expected);
     });
 
-    for (const [name, size] of [['', null], [' on a phone held sideways', { width: 740, height: 360 }]] as const)
-      test(`the panel never covers the part${name}`, async ({ page, isMobile }) => {
+    for (const size of [null, ...sideways])
+      test(`the panel never covers the part${size ? ` on a phone held sideways, ${size.join(' by ')}` : ''}`, async ({ page, isMobile }) => {
         test.skip(!isMobile && size !== null, 'for phones');
-        if (size) await page.setViewportSize(size);
+        if (size) await page.setViewportSize({ width: size[0], height: size[1] });
         const diagram = await open(page, id);
+        await expect(page.locator('.toc')).toBeVisible({ visible: !isMobile });
         await button(page, diagram.follow).scrollIntoViewIfNeeded();
-        await follow(page, diagram, async (step, index) => {
-          await settle(page);
+        await follow(page, diagram, async (step) => {
           expect(await clearance(page), step.title).toEqual(clear);
-          await expect(button(page, index === diagram.steps.length - 1 ? 'Done' : 'Next')).toBeInViewport({ ratio: 1 });
         });
         // And all the way back up
         for (const step of diagram.steps.slice(0, -1).reverse()) {
@@ -209,9 +214,29 @@ for (const id of projects) {
         }
       });
 
+    test('a part chosen by hand is in view with its explanation, wherever it was', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await open(page, id);
+      await page.addScriptTag({ content: `${look}` });
+      for (const [width, height] of [...sideways, [320, 568], [360, 740], [821, 740], [1366, 650]] as const) {
+        await page.setViewportSize({ width, height });
+        const covered = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>('#architecture .part button')].flatMap((part) =>
+            (['start', 'center', 'end'] as const).flatMap((block) => {
+              part.scrollIntoView({ block });
+              part.click();
+              const found = look();
+              return found.part && found.title && found.button ? [] : [{ name: part.textContent, block, ...found }];
+            }),
+          ),
+        );
+        expect(covered, `${width} by ${height}`).toEqual([]);
+      }
+    });
+
     test('nothing below it moves, whatever the panel says', async ({ page }) => {
       const diagram = await open(page, id);
-      const sizes = [[1366, 650], [1024, 768], [821, 740], [740, 360], [360, 740], [320, 568]] as const;
+      const sizes = [[1366, 650], [1024, 768], [821, 740], [863, 360], [740, 360], [533, 320], [360, 740], [320, 568]] as const;
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
         const heights = await page.evaluate(
@@ -233,7 +258,7 @@ for (const id of projects) {
 
     test('no dot or number touches the words', async ({ page }) => {
       await open(page, id);
-      for (const [width, height] of [[1366, 650], [1024, 768], [821, 740], [740, 360], [568, 320], [360, 740], [320, 568]] as const) {
+      for (const [width, height] of [[1366, 650], [1024, 768], [821, 740], [863, 360], [740, 360], [568, 320], [533, 320], [360, 740], [320, 568]] as const) {
         await page.setViewportSize({ width, height });
         const { touching, spilling } = await page.evaluate(() => {
           const letters = [...document.querySelectorAll('#architecture .layer h3, #architecture .part button')].flatMap((el) =>
@@ -309,6 +334,17 @@ for (const id of projects) {
       }
     });
 
+    test('Next stays under a thumb', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'for phones');
+      const diagram = await open(page, id);
+      const places: number[] = [];
+      await follow(page, diagram, async () => {
+        places.push(await section(page).locator('.step-on').evaluate((el) => el.getBoundingClientRect().top));
+      });
+      expect(places).toHaveLength(diagram.steps.length);
+      expect(Math.max(...places) - Math.min(...places)).toBeLessThan(1);
+    });
+
     test('the contents list stays on Architecture', async ({ page, isMobile }) => {
       test.skip(isMobile, 'phones have no contents list');
       const diagram = await open(page, id);
@@ -316,7 +352,6 @@ for (const id of projects) {
       await contents.getByRole('link', { name: 'Architecture' }).click();
       await settle(page);
       await follow(page, diagram, async (step) => {
-        await settle(page);
         expect(await contents.locator('[aria-current]').allTextContents(), step.title).toEqual(['Architecture']);
       });
     });
@@ -340,19 +375,17 @@ for (const id of projects) {
   });
 }
 
-test('Next stays under a thumb', async ({ page, isMobile }) => {
+test('a screen too low for everything keeps the title and the button', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'for phones');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // The outer screen of a folding phone
+  await page.setViewportSize({ width: 322, height: 308 });
   for (const id of projects) {
     const diagram = await open(page, id);
-    await button(page, diagram.follow).click();
-    await settle(page);
-    const places: number[] = [];
-    for (let step = 0; step < diagram.steps.length; step++) {
-      places.push(await section(page).locator('.step-on').evaluate((el) => el.getBoundingClientRect().top));
-      if (step < diagram.steps.length - 1) await button(page, 'Next').click();
-      await settle(page);
+    for (const { label } of partsOf(diagram)) {
+      await button(page, label).evaluate((el: HTMLElement) => el.click());
+      expect(await clearance(page), label).toMatchObject({ title: true, button: true });
     }
-    expect(Math.max(...places) - Math.min(...places), id).toBeLessThan(1);
   }
 });
 
@@ -384,6 +417,45 @@ test('double-clicking the follow button only starts it, and clicking past the en
   await pause();
   await page.mouse.click(x, y);
   await step(1);
+});
+
+test('steady clicking in one spot walks on', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'for a mouse');
+  await page.setViewportSize({ width: 1366, height: 1100 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const diagram = await open(page, 'precision-arena');
+  await button(page, diagram.follow).scrollIntoViewIfNeeded();
+  const start = (await button(page, diagram.follow).boundingBox())!;
+  for (const gap of [250, 350]) {
+    for (let click = 0; click < 5; click++) {
+      await page.mouse.click(start.x + start.width - 20, start.y + start.height / 2);
+      await page.waitForTimeout(gap);
+    }
+    // The second click may belong to the follow button. The rest are for Next.
+    const step = await page.getByRole('progressbar').getAttribute('aria-valuenow');
+    expect(Number(step), `${gap} ms apart`).toBeGreaterThanOrEqual(4);
+    await page.waitForTimeout(500);
+    await button(page, partsOf(diagram)[0]!.label).click();
+  }
+});
+
+test('nothing of the dot shows beside the panel it passes under', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'for phones');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const id of projects) {
+    const diagram = await open(page, id);
+    await button(page, diagram.layers[2]!.parts[0]!.label).click();
+    const clip = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      scrollBy(0, box('.you').top - box('.sheet:not(.room)').top - 40);
+      const [dot, sheet] = [box('.you'), box('.sheet:not(.room)')];
+      if (dot.top < sheet.top || dot.bottom > sheet.bottom) throw new Error("the dot isn't under the panel");
+      return { x: 0, y: sheet.top, width: sheet.left, height: sheet.height };
+    });
+    const withDot = await page.screenshot({ clip });
+    await page.addStyleTag({ content: '.you { visibility: hidden }' });
+    expect(withDot.equals(await page.screenshot({ clip })), id).toBe(true);
+  }
 });
 
 test('a part chosen while the page is scrolling to another stays in view', async ({ page, isMobile }) => {
