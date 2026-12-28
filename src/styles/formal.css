@@ -1,4 +1,5 @@
 @import './base.css';
+@import './transitions.css';
 
 /* Navy and cream get along. Amber doesn't. */
 :root {
@@ -100,8 +101,9 @@ h2 { font-size: 2rem; line-height: 1.2; letter-spacing: -.015em; font-weight: 40
 .end p { max-width: 9.5em; font-size: clamp(2rem, 3.6vw, 2.875rem); line-height: 1.1; letter-spacing: -.02em; }
 
 /* Pictures */
-.pic { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 6px; background: var(--line); }
+.pic { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 6px; background: var(--line) left top / cover; }
 .pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; transition: scale .5s var(--out); }
+.pic[data-focus='center'] { background-position: center; }
 .pic[data-focus='center'] img { object-position: center; }
 /* Never half a picture, unless the rest is very late */
 .js .pic img:not(.shown) { opacity: 0; }

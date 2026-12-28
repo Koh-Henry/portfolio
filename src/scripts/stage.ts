@@ -146,6 +146,14 @@ export function mountStage(section: HTMLElement): Stage {
     }),
   );
 
+  // A browser that loads this page again on Back draws the project in the address first
+  const links = [...all<HTMLAnchorElement>('.cap a'), document.querySelector<HTMLAnchorElement>('.switch')!];
+  for (const link of links)
+    link.addEventListener('click', (event) => {
+      if (!bar.dataset.over || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      history.replaceState(null, '', `#${bar.dataset.over}`);
+    });
+
   addEventListener('scroll', update, { passive: true });
   addEventListener('resize', fit);
   const land = () => {

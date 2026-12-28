@@ -1,4 +1,5 @@
 @import './base.css';
+@import './transitions.css';
 
 /* Two colors that get along, one that doesn't. The odd one is always the dot. */
 :root {

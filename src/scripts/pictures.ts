@@ -8,7 +8,9 @@ export function mountPictures(root: ParentNode): void {
       if (!isIntersecting) continue;
       watcher.unobserve(target);
       setTimeout(() => {
-        if (!target.classList.contains('shown')) target.parentElement!.classList.add('wait');
+        // A page that another one turned into has moved enough
+        const isStill = !document.documentElement.classList.contains('arrived');
+        if (isStill && !target.classList.contains('shown')) target.parentElement!.classList.add('wait');
       }, patience);
     }
   });
