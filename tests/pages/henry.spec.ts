@@ -65,12 +65,17 @@ const places = async (page: Page) => (await boxes(page, '#henry b')).map(({ left
 const middles = async (page: Page) =>
   (await boxes(page, '#henry b')).map(({ left, right, top, bottom }) => ({ x: (left + right) / 2, y: (top + bottom) / 2 }));
 
-async function expectAtHome(page: Page, homes: { left: number; top: number }[]) {
-  await expect.poll(async () => {
-    const now = await places(page);
-    if (now.length !== homes.length) return Infinity;
-    return Math.max(...now.map(({ left, top }, index) => Math.hypot(left - homes[index]!.left, top - homes[index]!.top)));
-  }, { timeout: 8_000 }).toBeLessThan(1);
+type Place = { left: number; top: number };
+
+/** How far from home the furthest letter is */
+async function furthest(page: Page, homes: Place[]) {
+  const now = await places(page);
+  if (now.length !== homes.length) return Infinity;
+  return Math.max(...now.map(({ left, top }, index) => Math.hypot(left - homes[index]!.left, top - homes[index]!.top)));
+}
+
+async function expectAtHome(page: Page, homes: Place[]) {
+  await expect.poll(() => furthest(page, homes), { timeout: 8_000 }).toBeLessThan(1);
   // Upright too: at rest nothing is moved at all
   for (const letter of await letters(page).all()) await expect(letter).toHaveCSS('transform', 'none');
 }
@@ -224,7 +229,7 @@ test.describe('throwing letters', () => {
 
   test('every letter can be thrown at every edge', async ({ page }) => {
     test.setTimeout(90_000);
-    await open(page);
+    await openWithClock(page);
     const homes = await places(page);
     const bar = (await page.getByRole('banner').boundingBox())!;
     const [words] = await boxes(page, '[data-line]');
@@ -240,6 +245,10 @@ test.describe('throwing letters', () => {
         }
       }
     }
+    // After this many throws the letters go on pushing each other for seconds. A busy computer draws them in slow motion,
+    // so the page's clock counts the time.
+    await page.clock.runFor(8_000);
+    expect(await furthest(page, homes)).toBeLessThan(1);
     await expectAtHome(page, homes);
   });
 
