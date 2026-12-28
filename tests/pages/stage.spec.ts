@@ -732,21 +732,29 @@ test.describe('the turn', () => {
   });
 });
 
-test("scrolling to the top right after landing gives the bar HENRY's colors", async ({ page }) => {
-  // The font keeps the page loading
-  let arrive = () => {};
-  const isHere = new Promise<void>((done) => (arrive = done));
-  await page.route('**/*.woff2', async (route) => {
-    await isHere;
-    await route.continue();
+test.describe('while the page is still loading', () => {
+  // Playwright's phones have no wheel
+  test.use({ isMobile: false });
+
+  test("scrolling to the top right after landing gives the bar HENRY's colors", async ({ page }) => {
+    // The font keeps the page loading
+    let arrive = () => {};
+    const isHere = new Promise<void>((done) => (arrive = done));
+    await page.route('**/*.woff2', async (route) => {
+      await isHere;
+      await route.continue();
+    });
+    await page.goto('/creative/#login-system', { waitUntil: 'domcontentloaded' });
+    await expect.poll(async () => (await look(page)).bar.color).not.toBe(ink);
+    // A real wheel, as a visitor would. For a few frames after it lands, WebKit takes back any scrolling by a script.
+    await page.mouse.move(100, 300);
+    await page.mouse.wheel(0, -5_000);
+    await expect.poll(async () => (await look(page)).scrollY).toBe(0);
+    await twoFrames(page);
+    expect(await look(page)).toMatchObject({ scrollY: 0, current: 0, bar: { color: ink } });
+    expect(await page.evaluate(() => document.readyState)).toBe('interactive');
+    arrive();
   });
-  await page.goto('/creative/#login-system', { waitUntil: 'domcontentloaded' });
-  await expect.poll(async () => (await look(page)).bar.color).not.toBe(ink);
-  expect(await page.evaluate(() => document.readyState)).toBe('interactive');
-  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-  await twoFrames(page);
-  expect(await look(page)).toMatchObject({ scrollY: 0, current: 0, bar: { color: ink } });
-  arrive();
 });
 
 test.describe('the bar', () => {
