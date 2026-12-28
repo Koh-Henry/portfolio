@@ -43,7 +43,7 @@ const list = {
 };
 ---
 
-{/* Two drawings: the whole map, and for small screens only the path. The stylesheet picks one. */}
+{/* Two drawings: the whole map, and only the path for where the map would be too small to read. The stylesheet picks one. */}
 <svg data-inside-of={id} viewBox="0 0 1600 980" role="img" aria-label={spoken}>
   <g class="map">
     <text class="example" x="76" y="84" font-size={map.title}>{diagram.example}</text>
@@ -76,7 +76,7 @@ const list = {
       list.stops.map(({ label, n, y }) => (
         <>
           <circle cx="124" cy={y} r={list.radius} />
-          <text class="number" x="124" y={baseline(y, list.radius * 1.2)} font-size={list.radius * 1.2}>{n}</text>
+          <text class="number" x="124" y={baseline(y, list.radius * 1.35)} font-size={list.radius * 1.35}>{n}</text>
           <text x="208" y={baseline(y, list.size)} font-size={list.size}>{label}</text>
         </>
       ))

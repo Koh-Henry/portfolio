@@ -165,7 +165,12 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
   .row { grid-template-columns: minmax(0, 1fr); }
   .row h3 { font-size: clamp(2rem, 10vw, 3rem); white-space: normal; }
 }
-@media (max-width: 760px), (max-height: 519px) {
+@media (max-width: 760px) {
+  .face .map { display: none; }
+  .face .list { display: inline; }
+}
+/* In a short window the slab is too small for the whole map: its labels would be under 11px */
+@container (max-height: 265px) {
   .face .map { display: none; }
   .face .list { display: inline; }
 }

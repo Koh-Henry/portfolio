@@ -17,6 +17,7 @@ const jobs = [
 const screens = [
   { width: 1366, height: 768 },
   { width: 1366, height: 650 },
+  { width: 1366, height: 540 },
   { width: 1920, height: 1080 },
   { width: 1024, height: 640 },
   { width: 768, height: 1024 },
@@ -305,6 +306,7 @@ test.describe('look inside', () => {
           const length = path.getTotalLength();
           const points = Array.from({ length: 800 }, (_, index) => path.getPointAtLength((length * index) / 799).matrixTransform(matrix));
           const found: string[] = [];
+          const scale = edge.width / 1600;
           for (const text of shown.querySelectorAll('text')) {
             const box = text.getBoundingClientRect();
             const words = text.textContent!.trim();
@@ -315,6 +317,8 @@ test.describe('look inside', () => {
               if (!numbers.some(isInside)) found.push(`${words} is off its dot`);
               continue;
             }
+            const size = Number(text.getAttribute('font-size')) * scale;
+            if (size < 9.5) found.push(`${words} is only ${size.toFixed(1)}px`);
             if (parts.length && !text.matches('.example') && !parts.some(isInside)) found.push(`${words} leaves its box`);
             if (points.some(({ x, y }) => x > box.left && x < box.right && y > box.top && y < box.bottom)) found.push(`${words} is crossed`);
             if (numbers.some((dot) => dot.right > box.left && dot.left < box.right && dot.bottom > box.top && dot.top < box.bottom))
