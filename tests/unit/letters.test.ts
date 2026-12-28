@@ -36,6 +36,49 @@ test('a thrown letter comes home and everything stops', () => {
   expect(step(l, bounds, 1 / 120, false, seeded())).toBe(false);
 });
 
+/**
+ * What the approved mockup's own code gives for the same throw, tap, round and random numbers: x, y, angle and squash
+ * for each letter. No letter hits a corner here, the one place where this port differs on purpose.
+ */
+const inMockup = {
+  colliding: [
+    [158.781, 283.036, -0.078, 0.006], [453.908, 347.069, -0.079, 0.13], [637.312, 249.952, -0.059, 0.13],
+    [906.042, 332.065, 0.029, 0.036], [1167.451, 265.349, 1.306, 0.036],
+  ],
+  comingHome: [
+    [165.237, 298.986, -0.001, 0], [387.34, 294.276, 0.037, 0], [625.484, 305.289, 0.009, 0],
+    [887.28, 295.262, -0.002, 0], [1126.898, 305.719, -0.137, 0],
+  ],
+  scattering: [
+    [-186.318, 399.151, -0.078, 0], [80.038, 252.974, -0.399, 0], [257.613, 199.977, -0.173, 0],
+    [573.395, 155.025, -0.791, 0], [771.455, 318.703, -0.492, 0],
+  ],
+};
+
+test('letters move as they do in the mockup', () => {
+  const l = henry(), random = seeded();
+  const frames = (count: number, playing = false) => {
+    for (let i = 0; i < count; i++) step(l, bounds, 1 / 60, playing, random);
+  };
+  const expectAsInMockup = (moment: keyof typeof inMockup) =>
+    inMockup[moment].forEach((expected, i) => {
+      const { x, y, angle, squash } = l[i]!;
+      [x, y, angle, squash].forEach((value, k) =>
+        expect(value, `${moment}: ${['x', 'y', 'angle', 'squash'][k]} of ${'HENRY'[i]}`).toBeCloseTo(expected[k]!, 2));
+    });
+
+  throwLetter(l[1]!, -1_900, 700);
+  throwLetter(l[4]!, 900, -1_300);
+  tapLetter(l[2]!, 600, 340, random);
+  frames(30);
+  expectAsInMockup('colliding');
+  frames(60);
+  expectAsInMockup('comingHome');
+  scatter(l, 1293, 383, random);
+  frames(12, true);
+  expectAsInMockup('scattering');
+});
+
 test('letters at rest are still, and say so straight away', () => {
   const l = henry();
   expect(step(l, bounds, 1 / 60, false, seeded())).toBe(false);
@@ -68,8 +111,9 @@ test('a throw is capped at 3200 px/s in each direction', () => {
 
 test('a letter squashes where it hits a wall, and springs back into shape', () => {
   const l = henry(); throwLetter(l[4]!, 3_200, 0);
-  let most = 0;
-  run(l, 8, () => { most = Math.max(most, l[4]!.squash); });
+  let [most, direction] = [0, NaN];
+  run(l, 8, () => { if (l[4]!.squash > most) [most, direction] = [l[4]!.squash, l[4]!.squashAngle]; });
+  expect(direction).toBe(0); // flattened from the side
   expect(most).toBeGreaterThan(0.1);
   expect(most).toBeLessThanOrEqual(0.24);
   expect(l[4]!.squash).toBeLessThan(0.001);
