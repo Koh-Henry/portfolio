@@ -2,6 +2,8 @@
 import { getCollection } from 'astro:content';
 import Bar from '../components/Bar.astro';
 import ProjectCard from '../components/ProjectCard.astro';
+import PullLink from '../components/PullLink.astro';
+import PullScript from '../components/PullScript.astro';
 import { site } from '../data/site';
 import Page from '../layouts/Page.astro';
 import { cardCell, visibleProjects } from '../lib/projects';
@@ -24,7 +26,7 @@ const last = cardCell(projects.length);
       {projects.map((entry, index) => <ProjectCard entry={entry} index={index} />)}
       <div class="end" style={`grid-area: ${last.row} / ${last.column}`}>
         <p>{site.seeking}</p>
-        <a class="btn pull" href="/resume.pdf"><span>Resume</span></a>
+        <PullLink class="btn" pull="slight" href="/resume.pdf">Resume</PullLink>
       </div>
     </div>
 
@@ -52,10 +54,5 @@ const last = cardCell(projects.length);
     <a href={site.github}>GitHub</a>
     <a href={site.source}>How this site is built</a>
   </footer>
+  <PullScript />
 </Page>
-
-<script>
-  import { mountPull } from '../scripts/pull';
-
-  mountPull(document.querySelector<HTMLElement>('.end .pull')!, 'slight');
-</script>

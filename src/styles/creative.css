@@ -10,12 +10,16 @@
   --out: cubic-bezier(.22, 1, .36, 1);
   --spring: cubic-bezier(.34, 1.5, .5, 1);
   --font: var(--font-creative);
+  --gut: clamp(16px, 3.2vw, 44px);
 }
 
 body { background: var(--g); color: var(--i); font: 500 1.0625rem/1.45 var(--font); font-stretch: 90%; overflow-x: clip; }
 a { text-underline-offset: .2em; text-decoration-thickness: 1.5px; }
 button { font-stretch: inherit; }
-.gut { padding-inline: clamp(16px, 3.2vw, 44px); }
+.gut { padding-inline: var(--gut); }
+/* Gives everything inside the unit cqw: 1% of the page's width, without the scrollbar that vw counts in */
+main { container-type: inline-size; }
+:root:not(.js) noscript { display: contents; }
 
 /* Bar. Large and bold enough to read on raspberry. */
 .bar { position: fixed; inset: 0 0 auto; z-index: 20; display: flex; justify-content: space-between; align-items: center; height: 78px; pointer-events: none; color: var(--i); font-size: 1.1875rem; font-weight: 700; }
@@ -23,7 +27,9 @@ button { font-stretch: inherit; }
 .bar nav { gap: clamp(14px, 2vw, 28px); }
 .bar a { text-decoration: none; padding: 12px 0; }
 .bar nav a:hover { text-decoration: underline; }
-.switch { gap: 10px; }
+/* It can't change color without a script, so it stays at the top, where it's easy to read */
+:root:not(.js) .bar { position: absolute; }
+.switch { position: relative; gap: 10px; }
 .track { width: 42px; height: 24px; border-radius: 12px; background: var(--i); position: relative; flex: none; }
 .knob { position: absolute; top: 3px; left: 21px; width: 18px; height: 18px; border-radius: 9px; background: var(--o); transition: left .3s var(--out), width .3s var(--out); }
 .switch:hover .knob { left: 17px; width: 22px; }
@@ -31,31 +37,159 @@ button { font-stretch: inherit; }
 @keyframes squash { 0% { left: 21px; width: 18px; } 45% { left: 6px; width: 30px; } 100% { left: 3px; width: 18px; } }
 
 /* Buttons */
-.pill { display: inline-flex; align-items: center; height: 56px; padding: 0 28px; border: 0; border-radius: 28px; background: var(--i); color: var(--g); font-weight: 700; text-decoration: none; cursor: pointer; }
+.pill, .go { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 56px; padding: 0 28px; border: 0; border-radius: 28px; background: var(--i); color: var(--g); font-weight: 700; text-decoration: none; cursor: pointer; }
+.hollow { background: none; color: var(--i); box-shadow: inset 0 0 0 2px var(--i); }
+.odd { background: var(--o); color: var(--x); box-shadow: inset 0 0 0 2px var(--i); }
 
-/* The name */
+/*
+ * Big names fill their line. In Anybody a line's width grows evenly with its cut, from 50% to 150%, so CSS can work
+ * out the cut that fits. --tall is the size we'd like, --narrow and --wide are the line's width in em in the two cuts,
+ * and --share is how far between them it goes. tan(atan2(a, b)) is a / b, for two lengths.
+ */
+.title, .stage h2 span { --room: calc(100cqw - 2 * var(--gut)); --em: calc(var(--narrow) + var(--share) * (var(--wide) - var(--narrow))); font-weight: 900; font-stretch: calc(50% + var(--share) * 100%); }
+
+/* 1. The name */
 .hero { position: relative; height: 100dvh; min-height: 520px; overflow: hidden; }
-/* The letters sit a little above the middle, clear of the words below */
-.hero h1 { position: absolute; inset: 0 0 8%; display: grid; place-content: center; }
-.name { display: flex; font-size: min(24.3vw, 64dvh); font-weight: 900; font-stretch: 100%; line-height: .72; }
-.name b { font-weight: 900; }
+/* The letters sit a little above the middle, clear of the words below. The dot is a fifth of their size, from 52 to 92px. */
+.title {
+  --narrow: 1.863;
+  --wide: 5.495;
+  --least: .5;
+  --tall: 77.8dvh;
+  --dot: clamp(52px, .19 * var(--tall), 92px) + .02 * var(--tall);
+  --share: clamp(var(--least), (tan(atan2(var(--room) - (var(--dot)), var(--tall))) - var(--narrow)) / (var(--wide) - var(--narrow)), 1);
+  position: absolute; inset: 0 0 8%; display: grid; grid-auto-flow: column; place-content: center; align-items: end;
+  font-size: min(var(--tall), max(min((var(--room) - 52px) / (var(--em) + .02), var(--room) / (var(--em) + .21)), (var(--room) - 92px) / (var(--em) + .02)));
+}
+.title h1 { font-size: inherit; font-weight: inherit; line-height: .72; }
+.name { display: flex; }
+.name b { font-weight: inherit; }
+.dot { display: block; width: clamp(52px, .19em, 92px); aspect-ratio: 1; margin-left: .02em; padding: 0; border: 0; border-radius: 50%; background: var(--o); box-shadow: 0 0 0 2px var(--i); cursor: crosshair; }
+.dot:focus-visible { outline-offset: 6px; border-radius: 50%; }
+[data-dust] { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .foot { position: absolute; left: 0; right: 0; bottom: clamp(20px, 4vh, 40px); display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
 .foot p { font-size: clamp(1.125rem, 1.9vw, 1.625rem); line-height: 1.25; font-weight: 600; }
+.hint { margin-left: auto; text-align: right; }
+.go { width: 196px; padding: 0; }
+
+/* 2. The projects. Without a script, each one is a section with its own picture. */
+.stage { position: relative; }
+.stage article { display: grid; align-content: center; background: var(--g); color: var(--i); }
+.stage h2 span {
+  --tall: min(170px, 24dvh);
+  --share: clamp(0, (tan(atan2(var(--room), var(--tall))) - var(--narrow)) / (var(--wide) - var(--narrow)), 1);
+  display: block; width: max-content; padding-bottom: .17em; line-height: .8; white-space: nowrap;
+  font-size: min(var(--room) / var(--em), 30dvh); letter-spacing: calc(.014em - var(--share) * .019em);
+}
+.cap { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.cap p { max-width: 26em; font-size: clamp(1.125rem, 1.9vw, 1.625rem); line-height: 1.25; font-weight: 600; text-wrap: balance; }
+.cap div { display: flex; gap: 10px; flex: none; }
+
+:root:not(.js) .stage { display: grid; grid-template-columns: minmax(0, 1fr); }
+:root:not(.js) .view { display: contents; }
+:root:not(.js) .slab, :root:not(.js) .pips { display: none; }
+/* A project and its link's landing place share a row */
+:root:not(.js) :is(.stop, article) { grid-area: calc(var(--n) + 1) / 1; }
+:root:not(.js) article { gap: clamp(18px, 3.4vh, 28px); padding-block: clamp(44px, 9vh, 76px); }
+article img { justify-self: center; width: 62cqw; height: auto; border-radius: 14px; }
+
+/* With a script, one screen stays in place while the page scrolls past it, 1.15 screens for each project */
+.js .stage { height: calc(var(--count) * 115dvh); }
+.js .stop { position: absolute; top: calc(var(--n) / max(1, var(--count) - 1) * (var(--count) * 115dvh - 100dvh)); }
+.js .view { position: sticky; top: 0; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); height: 100dvh; min-height: 520px; overflow: hidden; background: var(--g); color: var(--i); }
+/* Every project lies on the same three rows, so the slab gets the room that's left by the longest name and the longest words */
+.js .view article { grid-area: 1 / 1 / -1 / -1; grid-template-rows: subgrid; align-content: normal; padding-block: clamp(76px, 11vh, 100px) clamp(20px, 4vh, 40px); visibility: hidden; }
+.js .cap { grid-row: 3; align-self: end; }
+.scene { grid-area: 2 / 1; container-type: size; display: grid; place-items: center; margin-block: 14px 20px; }
+.slab { width: min(62cqw, 100cqh * 1600 / 980); aspect-ratio: 1600 / 980; }
+.face { position: relative; height: 100%; border-radius: 14px; overflow: hidden; background: var(--i); }
+.face > * { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
+.face img { object-fit: cover; }
+.slab[data-inside='closed'] :is(svg, canvas), .slab[data-inside='open'] :is(img, canvas) { display: none; }
+.pips { position: absolute; right: var(--gut); top: 50%; translate: 0 -50%; display: grid; gap: 12px; }
+.pips a { position: relative; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--i); }
+.pips a::after { content: ""; position: absolute; inset: -6px; }
+
+/* The drawing under the picture. The line's outline keeps it clear of light grounds. */
+.face svg { font-weight: 600; }
+.face svg text { fill: var(--g); }
+.face .map text { font-stretch: 80%; }
+.face .example, .face .map .example { font-weight: 800; font-stretch: 90%; }
+.face .number { font-weight: 900; text-anchor: middle; fill: var(--x); }
+.face rect { fill: none; stroke: var(--g); stroke-width: 3; }
+.face path { fill: none; stroke: var(--o); stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+.face path.edge { stroke: var(--x); stroke-width: 13; }
+.face circle { fill: var(--o); stroke: var(--x); stroke-width: 5; }
+.face .list { display: none; }
+
+/* 3. Experience */
+.work { position: relative; padding-block: clamp(110px, 16vh, 150px) clamp(70px, 12vh, 120px); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 19em); gap: 4px 32px; align-items: end; padding: clamp(14px, 2.2vh, 22px) 0; border-top: 2px solid var(--i); }
+.row:last-child { border-bottom: 2px solid var(--i); }
+.row h3 { font-size: clamp(1.75rem, 5.4vw, 4.75rem); line-height: .95; font-weight: 900; font-stretch: 60%; white-space: nowrap; transition: font-stretch .45s var(--spring); }
+.row b { display: block; font-weight: 700; }
+.row span { white-space: nowrap; }
+@media (hover: hover) {
+  .row:hover h3 { font-stretch: 78%; }
+}
+
+/* 4. The dot is the page */
+.last > div { display: grid; align-items: center; min-height: 100dvh; padding-block: 84px; background: var(--o); }
+.words { display: grid; justify-items: start; gap: 4vh; width: fit-content; }
+/* Wide enough for "software engineering", and not for "Looking for a software" */
+.last h2 { max-width: 10.4em; font-size: clamp(2.5rem, 8.6vw, 8.25rem); line-height: .92; font-weight: 900; font-stretch: 78%; letter-spacing: -.01em; }
+.acts { display: flex; flex-wrap: wrap; gap: 12px; }
+.acts .pill { color: #fff; font-size: 1.1875rem; }
+@media (prefers-reduced-motion: no-preference) {
+  /* A link to it lands at its end, where the circle is full grown */
+  .js .last { height: 190dvh; scroll-margin-top: -90dvh; }
+  /* The script sets --r. Until it does, and once the circle fills the screen, nothing is cut. */
+  .js .last > div { position: sticky; top: 0; clip-path: circle(var(--r) at 50% 50%); }
+  .words { transition: opacity .25s; }
+  .small .words { opacity: 0; pointer-events: none; }
+}
 
 @media (max-width: 760px) {
   .bar { height: 66px; font-stretch: 72%; }
-  .switch .word { position: absolute; clip-path: inset(50%); }
-  .hero h1 { bottom: 16%; }
-  /* A narrower cut, so the name stays tall and still fills the line */
-  .name { font-size: min(32vw, 64dvh); font-stretch: 75%; }
-  .foot { flex-direction: column; align-items: flex-start; }
+  .switch .word { position: absolute; right: 0; clip-path: inset(50%); }
+  /* The narrowest cut, so the name stays tall */
+  .title { --least: 0; bottom: 16%; }
+  .foot, .cap { flex-direction: column; align-items: flex-start; }
+  .hint { margin: 0; text-align: left; }
+  .hint br { display: none; }
+  .cap { gap: 14px; }
+  article img { width: calc(100% - 2 * var(--gut)); }
+  .slab { width: min(88cqw, 100cqh * 1600 / 980); }
+  /* Beside the buttons, ending where the words end */
+  .pips { top: auto; bottom: calc(clamp(20px, 4vh, 40px) - 14px); translate: none; }
+  .row { grid-template-columns: minmax(0, 1fr); }
+  .row h3 { font-size: clamp(2rem, 10vw, 3rem); white-space: normal; }
 }
-/* A phone held sideways */
+@media (max-width: 760px), (max-height: 519px) {
+  .face .map { display: none; }
+  .face .list { display: inline; }
+}
 @media (max-height: 519px) {
   .bar { height: 56px; }
-  .hero { min-height: 300px; }
-  .pill { height: 46px; padding: 0 20px; }
+  .hero, .js .view { min-height: 300px; }
+  .title { --tall: 63.9dvh; bottom: 12%; }
+  .pill, .go { height: 46px; }
+  .pill { padding: 0 20px; }
+  .hint, .pips { display: none; }
+  .js .view article { padding-top: 58px; }
+  .last > div { padding-block: 60px 24px; }
+  .last h2 { font-size: min(8.6vw, 17vh); }
+}
+/* A phone held sideways: picture on the right, words and buttons on the left */
+@media (max-height: 519px) and (orientation: landscape) {
   .foot { flex-direction: row; align-items: flex-end; }
+  .cap { flex-direction: column; align-items: flex-start; gap: 12px; width: 50%; }
+  :root:not(.js) article { grid-template-columns: 1fr 1fr; align-items: end; }
+  :root:not(.js) h2 { grid-column: 1 / -1; }
+  :root:not(.js) .cap { width: auto; }
+  article img { grid-area: 2 / 2; justify-self: start; width: calc(100% - var(--gut)); }
+  .scene { grid-row: 2 / -1; margin: 14px 0 16px 50%; }
+  .slab { width: min(84cqw, 100cqh * 1600 / 980); }
 }
 @media (max-width: 340px) {
   .bar nav { gap: 11px; font-stretch: 60%; }

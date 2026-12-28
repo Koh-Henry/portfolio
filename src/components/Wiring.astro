@@ -1,0 +1,85 @@
+---
+import type { Diagram } from '../lib/schema';
+import { wiring } from '../lib/wiring';
+
+interface Props {
+  id: string;
+  diagram: Diagram;
+}
+
+const { id, diagram } = Astro.props;
+const { boxes, path, badges } = wiring(diagram);
+const parts = diagram.layers.flatMap((layer) => layer.parts);
+const labels = diagram.steps.map((step) => parts.find((part) => part.id === step.part)!.label);
+const spoken = `${diagram.example}: ${labels.map((label, index) => `${index + 1}. ${label}`).join(', ')}`;
+
+// How wide a letter is on average, in em, in words with many wide ones. The map's labels use a narrower cut than the list's.
+const letter = { map: 0.505, list: 0.58, title: 0.55 };
+/** The largest type, up to a limit, at which the text fits */
+const sizeFor = (text: string, room: number, limit: number, width: number) => Math.min(limit, room / (text.length * width));
+/** Where text of this size sits to look centered on y */
+const baseline = (y: number, size: number) => (y + size * 0.36).toFixed(1);
+
+const map = {
+  title: sizeFor(diagram.example, 1448, 46, letter.title),
+  boxes: boxes.map((box) => {
+    const start = badges.some(({ x, y }) => x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height) ? 108 : 36;
+    return { ...box, start, size: sizeFor(box.label, box.width - start - 24, 44, letter.map) };
+  }),
+};
+// One size for each layer, so its parts look alike
+const sizeOf = ({ y }: { y: number }) => Math.min(...map.boxes.filter((box) => box.y === y).map(({ size }) => size));
+
+// On a phone the title takes two lines, broken after its first comma
+const title = diagram.example.split(/(?<=,) (.+)/, 2);
+const titleSize = Math.min(...title.map((line) => sizeFor(line, 1448, 84, letter.title)));
+const firstStop = 116 + title.length * 98;
+const pitch = Math.min(146, (980 - firstStop - 84) / Math.max(1, labels.length - 1));
+const list = {
+  radius: Math.min(48, pitch * 0.4),
+  stops: labels.map((label, index) => ({ label, n: index + 1, y: firstStop + index * pitch })),
+  line: `M124 ${firstStop}V${firstStop + (labels.length - 1) * pitch}`,
+  size: Math.min(pitch * 0.68, ...labels.map((label) => sizeFor(label, 1330, 84, letter.list))),
+};
+---
+
+{/* Two drawings: the whole map, and for small screens only the path. The stylesheet picks one. */}
+<svg data-inside-of={id} viewBox="0 0 1600 980" role="img" aria-label={spoken}>
+  <g class="map">
+    <text class="example" x="76" y="84" font-size={map.title}>{diagram.example}</text>
+    {boxes.map((box) => <rect x={box.x} y={box.y} width={box.width} height={box.height} rx="16" />)}
+    <path class="edge" d={path} />
+    <path d={path} />
+    {
+      map.boxes.map((box) => (
+        <text x={box.x + box.start} y={baseline(box.y + box.height / 2, sizeOf(box))} font-size={sizeOf(box)}>
+          {box.label}
+        </text>
+      ))
+    }
+    {
+      badges.map(({ x, y, n }) => (
+        <>
+          <circle cx={x} cy={y} r="33" />
+          <text class="number" x={x} y={baseline(y, 42)} font-size="42">{n}</text>
+        </>
+      ))
+    }
+  </g>
+  <g class="list">
+    <text class="example" font-size={titleSize}>
+      {title.map((line, index) => <tspan x="76" y={116 + index * 94}>{line} </tspan>)}
+    </text>
+    <path class="edge" d={list.line} />
+    <path d={list.line} />
+    {
+      list.stops.map(({ label, n, y }) => (
+        <>
+          <circle cx="124" cy={y} r={list.radius} />
+          <text class="number" x="124" y={baseline(y, list.radius * 1.2)} font-size={list.radius * 1.2}>{n}</text>
+          <text x="208" y={baseline(y, list.size)} font-size={list.size}>{label}</text>
+        </>
+      ))
+    }
+  </g>
+</svg>

@@ -1,0 +1,14 @@
+---
+// Leans toward the cursor on pages that end with PullScript
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props extends HTMLAttributes<'a'> {
+  href: string;
+  /** How far it leans toward the cursor: slight on the formal side, strong on the creative one */
+  pull: 'slight' | 'strong';
+}
+
+const { pull, class: classes, ...rest } = Astro.props;
+---
+
+<a class:list={[classes, 'pull']} data-pull={pull} {...rest}><span><slot /></span></a>

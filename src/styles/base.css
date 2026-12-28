@@ -5,6 +5,7 @@ h1, h2, h3, p, dl, dt, dd { margin: 0; }
 a { color: inherit; }
 button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
+:root:not(.js) .needs-js { display: none; }
 .sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
 
 /* Buttons that lean toward the cursor */

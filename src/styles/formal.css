@@ -160,7 +160,6 @@ table:not(.words-only) td:not(:first-child) { white-space: nowrap; }
 td b { font-weight: 600; }
 
 /* Architecture diagram. The layers, and a panel that explains one part at a time. */
-:root:not(.js) .needs-js { display: none; }
 .arch { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 26px; }
 .layers { display: grid; gap: 18px; }
 .layer { padding: 10px; border-radius: 16px; background: var(--card); }
