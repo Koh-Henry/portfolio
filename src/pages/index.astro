@@ -55,9 +55,7 @@ const last = cardCell(projects.length);
 </Page>
 
 <script>
-  import { mountPictures } from '../scripts/pictures';
   import { mountPull } from '../scripts/pull';
 
-  mountPictures(document);
   mountPull(document.querySelector<HTMLElement>('.end .pull')!, 'slight');
 </script>

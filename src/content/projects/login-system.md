@@ -89,8 +89,8 @@ I restarted the cache while signed in. The database holds every session, so the 
 
 The bigger problem was underneath. Failed logins were counted only in the cache, so losing it meant either no limit on password guesses or nobody able to log in.
 
-<table><caption>When the cache is down</caption>
-<thead><tr><th scope="col"></th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+<table class="words-only"><caption>When the cache is down</caption>
+<thead><tr><td></td><th scope="col">Before</th><th scope="col">After</th></tr></thead>
 <tbody><tr><td>People already signed in</td><td>Server error</td><td><b>Stay signed in</b></td></tr><tr><td>Limit on password guesses</td><td>Kept only in the cache</td><td><b>Counted from the database</b></td></tr></tbody></table>
 
 The rule I took from it: a cache can make things faster, but it can't be the only thing keeping them safe. The cost is slower requests until the cache is back.

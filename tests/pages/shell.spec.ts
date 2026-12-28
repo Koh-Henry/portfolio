@@ -61,6 +61,12 @@ test('each side gets only its own stylesheet', async ({ page }) => {
   expect(creative).not.toMatch(/--page:/);
 });
 
+test('formal pages wait for no script files', async ({ page }) => {
+  // A script imported by two pages becomes a file of its own, and then arrives too late to cover a late picture
+  for (const path of ['/', '/projects/wintrade/'])
+    expect((await requestsFor(page, path)).filter((url) => url.endsWith('.js'))).toEqual([]);
+});
+
 test('an unknown address gets a way back', async ({ page }) => {
   const response = await page.goto('/nope/');
   expect(response?.status()).toBe(404);

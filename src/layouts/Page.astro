@@ -23,13 +23,28 @@ const { title, description, look } = Astro.props;
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {/* Hold the first paint until the whole page is there, so page transitions never see half of it */}
     <link rel="expect" href="#ready" blocking="render" />
-    <script is:inline>document.documentElement.classList.add('js');</script>
+    <script is:inline>
+      document.documentElement.classList.add('js');
+      // A picture stays hidden until all of it is here. This listens before the first one can arrive, so none is missed.
+      for (const type of ['load', 'error'])
+        document.addEventListener(type, ({ target }) => target.tagName === 'IMG' && target.classList.add('whole'), true);
+    </script>
     <Font cssVariable={`--font-${look}`} preload />
     <style is:inline set:html={look === 'formal' ? formalCss : creativeCss}></style>
     <slot name="head" />
   </head>
   <body>
     <slot />
+    {
+      look === 'formal' && (
+        <script>
+          // Mounted here and not on each page: a script shared by two pages would become a separate download
+          import { mountPictures } from '../scripts/pictures';
+
+          mountPictures(document);
+        </script>
+      )
+    }
     <i id="ready"></i>
   </body>
 </html>
