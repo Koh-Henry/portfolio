@@ -1,0 +1,17 @@
+---
+import { site } from '../data/site';
+import Page from '../layouts/Page.astro';
+
+const [hello = '', ...lines] = site.greeting;
+---
+
+<Page title="Henry Koh, software developer" description={site.description} look="formal">
+  <main class="wrap">
+    <div class="grid">
+      <div class="hi">
+        <h1>{hello.replace(/\.$/, '')}<i class="stop" aria-hidden="true"></i><span class="sr">.</span></h1>
+        {lines.map((line) => <p>{line}</p>)}
+      </div>
+    </div>
+  </main>
+</Page>

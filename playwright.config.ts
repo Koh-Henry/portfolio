@@ -1,0 +1,24 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// The one Node global used here, so Node's types aren't needed
+declare const process: { env: Record<string, string | undefined> };
+
+const baseURL = 'http://localhost:4321';
+// What a 1366 x 768 screen has left after the browser's own bars
+const laptop = { width: 1366, height: 650 };
+
+export default defineConfig({
+  testDir: 'tests/pages',
+  fullyParallel: true,
+  use: { baseURL },
+  webServer: {
+    command: 'npm run preview -- --port 4321',
+    url: baseURL,
+    reuseExistingServer: !process.env.CI,
+  },
+  projects: [
+    { name: 'laptop', use: { ...devices['Desktop Chrome'], viewport: laptop } },
+    { name: 'phone', use: { browserName: 'webkit', viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: laptop }, testMatch: /(shell|formal|project|stage|switch)\.spec\.ts/ },
+  ],
+});

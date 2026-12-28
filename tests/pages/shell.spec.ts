@@ -1,0 +1,69 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const sides = ['/', '/creative/'];
+
+async function requestsFor(page: Page, path: string) {
+  const urls: string[] = [];
+  page.on('request', (request) => urls.push(request.url()));
+  await page.goto(path);
+  await page.evaluate(() => document.fonts.ready);
+  return urls;
+}
+
+const styleText = (page: Page) =>
+  page.evaluate(() =>
+    [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText)).join('\n'),
+  );
+
+test('greets the visitor', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Hi, I'm Henry.");
+  await expect(page.getByText('Software developer', { exact: true })).toBeVisible();
+  await expect(page.getByText('Data science and CS at U of T', { exact: true })).toBeVisible();
+});
+
+test('creative has one heading', async ({ page }) => {
+  await page.goto('/creative/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Henry');
+});
+
+test('loads everything from its own address', async ({ page, baseURL }) => {
+  for (const path of sides) {
+    const urls = await requestsFor(page, path);
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.filter((url) => !url.startsWith(baseURL!) && !url.startsWith('data:'))).toEqual([]);
+  }
+});
+
+test('each side loads only its own font', async ({ browser }) => {
+  const fonts: string[][] = [];
+  for (const path of sides) {
+    // A fresh context, so nothing is already cached
+    const context = await browser.newContext();
+    const urls = await requestsFor(await context.newPage(), path);
+    fonts.push(urls.filter((url) => url.endsWith('.woff2')));
+    await context.close();
+  }
+  expect(fonts.map((list) => list.length)).toEqual([1, 1]);
+  expect(fonts[0]![0]).not.toBe(fonts[1]![0]);
+});
+
+test('each side gets only its own stylesheet', async ({ page }) => {
+  await page.goto('/');
+  const formal = await styleText(page);
+  expect(formal).toMatch(/--page:/);
+  expect(formal).not.toMatch(/--g:/);
+
+  await page.goto('/creative/');
+  const creative = await styleText(page);
+  expect(creative).toMatch(/--g:/);
+  expect(creative).not.toMatch(/--page:/);
+});
+
+test('an unknown address gets a way back', async ({ page }) => {
+  const response = await page.goto('/nope/');
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Missed.');
+  await expect(page.getByRole('link', { name: 'Go to the main page' })).toHaveAttribute('href', '/');
+});

@@ -1,0 +1,17 @@
+---
+import { site } from '../data/site';
+import Page from '../layouts/Page.astro';
+
+const [, role, school] = site.greeting;
+---
+
+<Page title="Henry Koh, the creative side" description={site.description} look="creative">
+  <main>
+    <section class="hero" aria-label="Henry">
+      <h1><span class="sr">Henry</span><span aria-hidden="true" class="name"><b>H</b><b>E</b><b>N</b><b>R</b><b>Y</b></span></h1>
+      <div class="foot gut">
+        <p>{role}<br />{school}</p>
+      </div>
+    </section>
+  </main>
+</Page>
