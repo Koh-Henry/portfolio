@@ -5,10 +5,12 @@ const growth = 5 / 6;
 /** How much of the circle must show around the words, in pixels */
 const room = 16;
 
-/** The last dot grows with the scroll until it's the page. Its words show once it holds all of them. */
+/** The last dot grows with the scroll until it's the page. Its words show once it holds all of them, and the switch stands out from it. */
 export function mountLastDot(section: HTMLElement): void {
   const page = section.firstElementChild as HTMLElement;
   const words = page.firstElementChild as HTMLElement;
+  const bar = document.querySelector<HTMLElement>('.bar')!;
+  const track = bar.querySelector<HTMLElement>('.track')!;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   /** From the middle of the circle to the farthest corner of the words, in pixels */
@@ -16,6 +18,13 @@ export function mountLastDot(section: HTMLElement): void {
     const [circle, text] = [page.getBoundingClientRect(), words.getBoundingClientRect()];
     const [x, y] = [circle.x + circle.width / 2, circle.y + circle.height / 2];
     return Math.hypot(Math.max(x - text.left, text.right - x), Math.max(y - text.top, text.bottom - y));
+  };
+
+  /** Whether the switch is on a circle of this radius, in pixels */
+  const holdsSwitch = (radius: number) => {
+    const [circle, box] = [page.getBoundingClientRect(), track.getBoundingClientRect()];
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    return circle.top <= y && Math.hypot(x - circle.x - circle.width / 2, y - circle.y - circle.height / 2) <= radius;
   };
 
   const grow = () => {
@@ -26,7 +35,9 @@ export function mountLastDot(section: HTMLElement): void {
     const isWhole = calm.matches || grown === 1;
     if (isWhole) page.style.removeProperty('--r');
     else page.style.setProperty('--r', `${radius}vmax`);
-    page.classList.toggle('small', !isWhole && (radius / 100) * Math.max(innerWidth, innerHeight) < reach() + room);
+    const pixels = isWhole ? Infinity : (radius / 100) * Math.max(innerWidth, innerHeight);
+    page.classList.toggle('small', pixels < reach() + room);
+    bar.classList.toggle('on-dot', holdsSwitch(pixels));
   };
 
   // Its links can be reached with Tab before the circle has grown over them

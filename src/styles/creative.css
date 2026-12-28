@@ -31,7 +31,8 @@ main { container-type: inline-size; }
 .bar nav a:hover { text-decoration: underline; }
 .switch { position: relative; gap: 10px; }
 .track { width: 42px; height: 24px; border-radius: 12px; background: var(--i); position: relative; flex: none; }
-.knob { position: absolute; top: 3px; left: 21px; width: 18px; height: 18px; border-radius: 9px; background: var(--o); transition: left .3s var(--out), width .3s var(--out); }
+.knob { position: absolute; top: 3px; left: 21px; width: 18px; height: 18px; border-radius: 9px; background: var(--o); box-shadow: 0 0 0 2px var(--x, var(--i)); transition: left .3s var(--out), width .3s var(--out); }
+/* The ring shows on Login System, whose dot is close to the cream around it */
 .switch:hover .knob { left: 17px; width: 22px; }
 .switch.flip .knob { left: 3px; width: 18px; animation: squash .34s var(--out); }
 @keyframes squash { 0% { left: 21px; width: 18px; } 45% { left: 6px; width: 30px; } 100% { left: 3px; width: 18px; } }
@@ -49,7 +50,8 @@ main { container-type: inline-size; }
 .title, .stage h2 span { --room: calc(100cqw - 2 * var(--gut)); --em: calc(var(--narrow) + var(--share) * (var(--wide) - var(--narrow))); font-weight: 900; font-stretch: calc(50% + var(--share) * 100%); }
 
 /* 1. The name */
-.hero { position: relative; height: 100dvh; min-height: 520px; overflow: hidden; overflow: clip; }
+/* A phone's toolbar takes room from this screen. The margin makes up for it, so that nothing below moves as the toolbar slides away. */
+.hero { position: relative; height: 100dvh; min-height: 520px; margin-bottom: calc(100lvh - 100dvh); overflow: hidden; overflow: clip; }
 /* The letters sit a little above the middle, clear of the words below. The dot is a fifth of their size, from 52 to 92px. */
 .title {
   /* The five letters' own widths, added up: apart, they aren't kerned */
@@ -125,10 +127,10 @@ main { container-type: inline-size; }
 .stage article { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: clamp(18px, 3.4vh, 28px); padding-block: clamp(44px, 9vh, 76px); background: var(--g); color: var(--i); }
 article img { justify-self: center; width: 62cqw; height: auto; border-radius: 14px; }
 .stage h2 span {
-  --tall: min(170px, 24dvh);
+  --tall: min(170px, 24svh);
   --share: clamp(0, (tan(atan2(var(--room), var(--tall))) - var(--narrow)) / (var(--wide) - var(--narrow)), 1);
   display: block; width: max-content; padding-bottom: .17em; line-height: .8; white-space: nowrap;
-  font-size: min(var(--room) / var(--em), 30dvh); letter-spacing: calc(.014em - var(--share) * .019em);
+  font-size: min(var(--room) / var(--em), 30svh); letter-spacing: calc(.014em - var(--share) * .019em);
 }
 .cap { align-self: end; display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 .cap p { max-width: 26em; font-size: clamp(1.125rem, 1.9vw, 1.625rem); line-height: 1.25; font-weight: 600; text-wrap: balance; }
@@ -136,8 +138,14 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
 
 /* Only the pinned stage has a slab, so only there can a visitor look inside it or pick a project by its dot */
 .scene, .pips, .cap [data-look] { display: none; }
-.scene { grid-area: 2 / 1; container-type: size; place-items: center; margin-block: 14px 20px; }
-.slab { width: min(62cqw, 100cqh * 1600 / 980); aspect-ratio: 1600 / 980; }
+.scene { grid-area: 2 / 1; container-type: size; place-items: center; margin-block: 14px 20px; perspective: 1600px; }
+/* 22px thick. It turns about the middle of that, so its face is flat on the page at rest and needs no transform to be there. */
+.slab { position: relative; width: min(62cqw, 100cqh * 1600 / 980); aspect-ratio: 1600 / 980; transform-origin: 50% 50% -11px; }
+.turning { transform-style: preserve-3d; }
+.turning::before, .turning::after { content: ""; position: absolute; top: 7px; bottom: 7px; width: 22px; background: var(--o); backface-visibility: hidden; }
+.turning .face { backface-visibility: hidden; }
+.turning::before { left: -11px; transform: translateZ(-11px) rotateY(-90deg); }
+.turning::after { right: -11px; transform: translateZ(-11px) rotateY(90deg); }
 .face { position: relative; height: 100%; border-radius: 14px; overflow: hidden; background: var(--i); color: var(--g); }
 .face > * { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
 .face img { object-fit: cover; }
@@ -176,39 +184,47 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
 .last h2 { max-width: 10.4em; font-size: clamp(min(2.5rem, 12.5vw), 8.6vw, 8.25rem); line-height: .92; font-weight: 900; font-stretch: 78%; letter-spacing: -.01em; }
 .acts { display: flex; flex-wrap: wrap; gap: 12px; }
 .acts .pill { color: #fff; font-size: 1.1875rem; }
+/* The switch's knob would be the page's own color */
+.on-dot { --o: var(--g); }
 
 /*
  * With a script, one screen stays in place while the page scrolls past it, 1.15 screens for each project.
  * It has to hold a name, a line and two buttons, so what counts is how the window compares with the visitor's text size.
- * A script that turns the stage has to ask the same two questions.
+ * The page's own script says when it's tall enough: a media query could change its mind as a phone's toolbar slides away.
+ * For the same reason, distances to scroll are in lvh. In dvh the page would move under the visitor's finger.
  */
-@media screen and (min-width: 20em) and (min-height: 20em) {
+.ruler { position: absolute; top: 0; height: 100svh; }
+@media screen and (min-width: 20em) {
   @supports (height: 1dvh) {
-    .js .bar { position: fixed; }
-    .js .stage { display: block; position: relative; height: calc(var(--count) * 115dvh); }
-    .js .stop { position: absolute; top: calc(var(--n) / max(1, var(--count) - 1) * (var(--count) * 115dvh - 100dvh)); }
-    .js .view { position: sticky; top: 0; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); height: 100dvh; overflow: clip; background: var(--g); color: var(--i); }
+    .tall .bar { position: fixed; }
+    .tall .stage { display: block; position: relative; height: calc(var(--count) * 115lvh); }
+    .tall .stop { position: absolute; top: calc(var(--n) / max(1, var(--count) - 1) * (var(--count) * 115lvh - 100lvh)); }
+    .tall .view { position: sticky; top: 0; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); height: 100dvh; overflow: clip; background: var(--g); color: var(--i); }
     /* Every project lies on the same three rows, so the slab gets the room that's left by the longest name and the longest words */
-    .js .view article { grid-area: 1 / 1 / -1 / -1; grid-template-rows: subgrid; align-content: normal; gap: 0; padding-block: clamp(76px, 11vh, 100px) clamp(20px, 4vh, 40px); visibility: hidden; }
-    .js .cap { grid-row: 3; }
-    .js :is(.scene, .pips) { display: grid; }
-    .js .cap [data-look] { display: inline-flex; }
+    .tall .view article { grid-area: 1 / 1 / -1 / -1; grid-template-rows: subgrid; align-content: normal; gap: 0; padding-block: clamp(76px, 11vh, 100px) clamp(20px, 4vh, 40px); visibility: hidden; opacity: 0; pointer-events: none; }
+    /* Tab can go on to the next project's buttons, and back to the last one's. Each brings its project with it. */
+    .tall .view:focus-within .pill { visibility: visible; }
+    .tall .cap { grid-row: 3; }
+    /* As the slab turns, its near side comes forward, but never over the words */
+    .tall :is(.stage h2, .cap, .pips) { z-index: 1; }
+    .tall :is(.scene, .pips) { display: grid; }
+    .tall .cap [data-look] { display: inline-flex; }
 
     @media (max-height: 519px) {
-      .js .view article { padding-top: 58px; }
-      .js .pips { display: none; }
+      .tall .view article { padding-top: 58px; }
+      .tall .pips { display: none; }
     }
     @media (max-height: 519px) and (orientation: landscape) {
-      .js .cap { width: 50%; }
+      .tall .cap { width: 50%; }
     }
     @media (prefers-reduced-motion: no-preference) {
       /* The room it grows in. A link to it lands at the end of that, where the circle is full grown. */
-      .js .last::after { content: ""; display: block; height: 90dvh; }
-      .js .last { scroll-margin-top: -90dvh; }
+      .tall .last::after { content: ""; display: block; height: 90lvh; }
+      .tall .last { scroll-margin-top: -90lvh; }
       /* The script sets --r. Until it does, and once the circle fills the screen, nothing is cut. */
-      .js .last > div { position: sticky; top: 0; clip-path: circle(var(--r) at 50% 50%); }
-      .js .words { transition: opacity .25s; }
-      .js .small .words { opacity: 0; pointer-events: none; }
+      .tall .last > div { position: sticky; top: 0; clip-path: circle(var(--r) at 50% 50%); }
+      .tall .words { transition: opacity .25s; }
+      .tall .small .words { opacity: 0; pointer-events: none; }
     }
   }
 }
@@ -227,7 +243,8 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
   .cap { gap: 14px; }
   article img { width: calc(100% - 2 * var(--gut)); }
   .slab { width: min(88cqw, 100cqh * 1600 / 980); }
-  /* Beside the buttons, ending where the words end */
+  /* Beside the buttons, ending where the words end. With more projects they reach up beside the words, which leave them room. */
+  .tall .cap p { margin-right: 20px; }
   .pips { top: auto; bottom: calc(clamp(20px, 4vh, 40px) - 14px); translate: none; }
   .row { grid-template-columns: minmax(0, 1fr); }
   .row h3 { font-size: clamp(2rem, 10vw, 3rem); white-space: normal; }

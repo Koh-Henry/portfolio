@@ -15,26 +15,49 @@ const jobs = (await getCollection('experience')).sort((a, b) => a.data.order - b
 
 // How wide the heavy letters are, in em, in the font's narrowest and widest cut. The rest are all close to the last pair.
 const letterWidths: [letters: string, narrow: number, wide: number][] = [
-  [' ', 0.1, 0.43],
-  ['iljI', 0.19, 0.49],
-  ['tfEFLZz', 0.27, 0.9],
-  ['T', 0.31, 1.07],
-  ['MWmw', 0.6, 1.5],
-  ['', 0.373, 1.06],
+  [' ', 0.1, 0.425],
+  ['il', 0.188, 0.478],
+  ['jI', 0.191, 0.508],
+  ['f', 0.289, 0.799],
+  ['t', 0.28, 0.855],
+  ['FL', 0.252, 0.865],
+  ['EZz', 0.253, 0.967],
+  ['T', 0.31, 1.069],
+  ['N', 0.48, 1.258],
+  ['M', 0.605, 1.408],
+  ['w', 0.636, 1.462],
+  ['m', 0.554, 1.55],
+  ['W', 0.609, 1.61],
+  ['A', 0.38, 1.195],
+  ['GHOQUVY', 0.375, 1.131],
+  ['KP', 0.377, 1.029],
+  ['ckvxy', 0.393, 1],
+  ['hnrsu', 0.371, 1.061],
+  ['', 0.373, 1.083],
+];
+/** Letters move closer to a T beside them. No other pair makes a difference anyone could see. */
+const closer: [pair: RegExp, narrow: number, wide: number][] = [
+  [/[a-z]T/g, 0.02, 0.15],
+  [/T[a-z]/g, 0.006, 0.1],
 ];
 /** With the spaces between letters that the stylesheet sets: a little open when narrow, a little tight when wide */
 function nameWidth(name: string, cut: 1 | 2) {
   const spacing = [0, 0.014, -0.005][cut]!;
-  const width = (letter: string) => letterWidths.find(([letters]) => letters.includes(letter) || !letters)![cut] + spacing;
-  return [...name].reduce((sum, letter) => sum + width(letter), 0).toFixed(2);
+  const letters = [...name].map((letter) => letterWidths.find(([letters]) => letters.includes(letter) || !letters)![cut] + spacing);
+  const overlaps = closer.map((pair) => [...name.matchAll(pair[0])].length * pair[cut]);
+  const sum = (all: number[]) => all.reduce((total, each) => total + each, 0);
+  return (sum(letters) - sum(overlaps)).toFixed(3);
 }
 
 // Colors, and which project shows, follow the content files
 const projectRules = projects
   .map(({ id, data: { palette } }, index) => {
     const current = `.js [data-current="${index}"]`;
-    return `[data-project="${id}"],${current}{--g:${palette.ground};--i:${palette.ink};--o:${palette.dot};--x:${palette.onDot}}
-${current} :is([data-project="${id}"],[data-front="${id}"],[data-inside-of="${id}"]){visibility:visible}
+    const colors = `--g:${palette.ground};--i:${palette.ink};--o:${palette.dot};--x:${palette.onDot}`;
+    // On paper the bar is at the top of the page, whatever it was over on screen
+    return `[data-project="${id}"],${current}{${colors}}
+@media screen{.bar[data-over="${id}"]{${colors}}}
+${current} :is([data-project="${id}"],[data-front="${id}"],[data-inside-of="${id}"]){visibility:visible;opacity:1;pointer-events:auto}
 ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
   })
   .join('\n');
@@ -115,8 +138,32 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
         </nav>
       </div>
     </section>
-    {/* Before the first paint, so a link to a project never flashes the first one */}
-    <script is:inline>{const v=document.querySelector('.view'),i=[...document.querySelectorAll('.stop')].findIndex(s=>'#'+s.id===location.hash);if(i>0)v.dataset.current=i}</script>
+    {/*
+      Before the first paint, so a link to a project never flashes the first one, and the layout never changes in sight.
+      The ruler is as tall as the window with a phone's toolbar showing. A project needs 20em of that.
+      Some browsers draw a frame before the stage's own script has run, so the first colors of the bar are set here too.
+    */}
+    <i class="ruler"></i>
+    <script is:inline>
+      {
+        const [bar, stage, view, ruler] = ['.bar', '.stage', '.view', '.ruler'].map((name) => document.querySelector(name));
+        const root = document.documentElement;
+        const measure = () => root.classList.toggle('tall', ruler.offsetHeight >= 20 * parseFloat(getComputedStyle(root).fontSize));
+        addEventListener('resize', measure);
+        measure();
+
+        const stops = [...document.querySelectorAll('.stop')];
+        const index = stops.findIndex((stop) => `#${stop.id}` === location.hash);
+        if (index >= 0) {
+          view.dataset.current = index;
+          requestAnimationFrame(function color() {
+            const { top, bottom } = stage.getBoundingClientRect();
+            if (top < 1 && bottom > bar.offsetHeight) bar.dataset.over = stops[index].id;
+            if (document.readyState === 'loading') requestAnimationFrame(color);
+          });
+        }
+      }
+    </script>
 
     <section class="work gut" id="work" aria-label="Experience">
       <h2 class="sr">Experience</h2>
@@ -149,7 +196,9 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
 <script>
   import { mountHenry } from '../scripts/henry';
   import { mountLastDot } from '../scripts/last-dot';
+  import { mountStage } from '../scripts/stage';
 
+  mountStage(document.querySelector<HTMLElement>('#projects')!);
   mountLastDot(document.querySelector<HTMLElement>('#contact')!);
   mountHenry(document.querySelector<HTMLElement>('#henry')!);
 </script>

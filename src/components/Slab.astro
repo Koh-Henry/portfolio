@@ -18,7 +18,10 @@ const { projects } = Astro.props;
         projects.map(({ id, data: { hero, front, diagram } }) => (
           <>
             <Wiring id={id} diagram={diagram} />
-            {/* On a laptop the height usually decides the size: names, words and gaps take about 380px of it */}
+            {/*
+              On a laptop the height usually decides the size: names, words and gaps take about 380px of it.
+              Decoded on the spot, or a jump to another project would draw its name and colors a frame before its picture.
+            */}
             <Image
               data-front={id}
               src={hero?.src ?? front!}
@@ -26,6 +29,7 @@ const { projects } = Astro.props;
               widths={[480, 800, 1200, 1600]}
               sizes="(max-width: 760px) 88vw, (max-height: 519px) 42vw, min(62vw, (100vh - 380px) * 1.64)"
               loading="lazy"
+              decoding="sync"
             />
           </>
         ))

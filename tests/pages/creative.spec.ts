@@ -259,20 +259,22 @@ test.describe('the stage', () => {
     }
   });
 
-  test('Tab never reaches a project that is out of sight', async ({ page, isMobile }) => {
+  test('Tab goes through every project, and never reaches one that is out of sight', async ({ page, isMobile }) => {
     test.skip(isMobile, 'for laptops');
     await open(page);
     const reached: string[] = [];
     const focused = page.locator(':focus');
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 30; i++) {
       await page.keyboard.press('Tab');
       await expect(focused).toBeVisible();
+      // The closing's words fade in
+      await expect.poll(() => focused.evaluate((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))).toBe(true);
       reached.push(await focused.evaluate((el) => el.ariaLabel ?? el.textContent!.trim()));
       if (reached.at(-1) === 'GitHub') break;
     }
     expect(reached).toEqual([
       'Projects', 'Experience', 'Resume', 'Creative, on. Go to the formal side', 'Target', 'Play, 15 seconds',
-      'Look inside PrecisionArena', 'Open PrecisionArena', ...projects.map(({ title }) => title), 'Resume', 'Email', 'GitHub',
+      ...projects.flatMap(({ title }) => [`Look inside ${title}`, `Open ${title}`]), ...projects.map(({ title }) => title), 'Resume', 'Email', 'GitHub',
     ]);
   });
 });
