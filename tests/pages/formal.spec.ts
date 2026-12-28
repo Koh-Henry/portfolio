@@ -192,16 +192,14 @@ test.describe('the bar', () => {
     await expect(currentLinks(page)).toHaveText(['Projects']);
   });
 
-  test('Contact opens, copies and closes', async ({ page, context, browserName }) => {
-    // Only Chromium can be asked for the clipboard. The others report what the page wrote.
-    if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    else
-      await page.addInitScript(() => {
-        let written = '';
-        Object.defineProperty(navigator, 'clipboard', {
-          value: { writeText: async (text: string) => void (written = text), readText: async () => written },
-        });
+  test('Contact opens, copies and closes', async ({ page }) => {
+    // A stand-in, so a test run never touches the clipboard of the computer it runs on
+    await page.addInitScript(() => {
+      let written = '';
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async (text: string) => void (written = text), readText: async () => written },
       });
+    });
     await page.goto('/');
 
     const contact = page.getByRole('button', { name: 'Contact' });
