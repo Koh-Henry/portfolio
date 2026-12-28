@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { contrast } from '../../src/lib/contrast';
 import { turn } from '../../src/lib/slab';
-import { openRealTabs } from './real-tabs';
+import { imitateTabs, openRealTabs } from './real-tabs';
 
 /** The brief's six, and the most of the width the slab may take on each */
 const screens = [[1366, 650, 0.62], [1920, 1080, 0.62], [1024, 640, 0.62], [360, 740, 0.88], [320, 568, 0.88], [740, 360, 0.42]] as const;
@@ -485,17 +485,9 @@ test.describe('coming back to the window', () => {
     }
   });
 
-  /** The same events in the same order as from a real one: the window is the last to lose the focus, and the first to get it */
-  const send = (page: Page, change: 'leave' | 'return') =>
-    page.evaluate((change) => {
-      const had = document.activeElement!;
-      const events = [[had, 'blur'], [had, 'focusout'], [window, 'blur'], [window, 'focus'], [had, 'focus'], [had, 'focusin']] as const;
-      for (const [to, type] of change === 'leave' ? events.slice(0, 3) : events.slice(3))
-        if (to !== document.body) to.dispatchEvent(new FocusEvent(type, { bubbles: type.length > 5 }));
-    }, change);
   const leaveAndReturn = async (page: Page) => {
-    await send(page, 'leave');
-    await send(page, 'return');
+    await imitateTabs(page, 'leave');
+    await imitateTabs(page, 'return');
     await twoFrames(page);
   };
 
@@ -528,10 +520,10 @@ test.describe('coming back to the window', () => {
     }
     // The wheel works on a window without the focus too, and there it can take the button away
     const button = article(page, projects[1]!.id).getByRole('link');
-    await send(page, 'leave');
+    await imitateTabs(page, 'leave');
     await goTo(page, 3);
     await expectShows(page, projects[3]!);
-    await send(page, 'return');
+    await imitateTabs(page, 'return');
     await goTo(page, 1.4);
     expect((await look(page)).place).toBeCloseTo(1.4, 2);
     await button.focus();

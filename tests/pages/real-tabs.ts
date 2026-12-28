@@ -1,4 +1,4 @@
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect, type Page } from '@playwright/test';
 
 type Answer = { result?: unknown; error?: { message: string } };
 type Evaluated = { result: { value: unknown }; exceptionDetails?: { text: string; exception?: { description?: string } } };
@@ -63,3 +63,15 @@ export async function openRealTabs(url: string, { width, height }: { width: numb
     close: () => browser.close(),
   };
 }
+
+/**
+ * For the browsers that never let a test take the focus away: the same events in the same order as from a real change of tab.
+ * The window is the last to lose the focus, and the first to get it.
+ */
+export const imitateTabs = (page: Page, change: 'leave' | 'return') =>
+  page.evaluate((change) => {
+    const had = document.activeElement!;
+    const events = [[had, 'blur'], [had, 'focusout'], [window, 'blur'], [window, 'focus'], [had, 'focus'], [had, 'focusin']] as const;
+    for (const [to, type] of change === 'leave' ? events.slice(0, 3) : events.slice(3))
+      if (to !== document.body) to.dispatchEvent(new FocusEvent(type, { bubbles: type.length > 5 }));
+  }, change);

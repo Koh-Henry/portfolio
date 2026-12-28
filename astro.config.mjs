@@ -19,14 +19,14 @@ const framePictures = {
 };
 
 // Code that two pages share becomes a file of its own, and formal pages wait for no script file.
-// So the creative side gets its own copy of the one thing they share.
-const ownSpring = {
-  name: 'own-spring',
+// So the diagram gets its own copy of the two files it shares with the creative side.
+const ownCopies = {
+  name: 'own-copies',
   enforce: 'pre',
   async resolveId(source, importer, options) {
-    if (!source.endsWith('/lib/spring') || !/\/scripts\/(henry|stage)\.ts$/.test(importer ?? '')) return;
-    const spring = await this.resolve(source, importer, { ...options, skipSelf: true });
-    return spring && `${spring.id}?creative`;
+    if (!/\/(spring|focus)$/.test(source) || !importer?.endsWith('/scripts/arch-diagram.ts')) return;
+    const shared = await this.resolve(source, importer, { ...options, skipSelf: true });
+    return shared && `${shared.id}?formal`;
   },
 };
 
@@ -36,7 +36,7 @@ export default defineConfig({
   trailingSlash: 'always',
   compressHTML: true, // Astro 7's default removes spaces between inline elements
   vite: {
-    plugins: [ownSpring],
+    plugins: [ownCopies],
     // Scripts up to 64 KB go in the page, not the usual 4. The diagram's has to for the reason above, and HENRY's has to fit
     // the name before the first paint, in whatever font is there.
     build: { assetsInlineLimit: (file, content) => (file.endsWith('.js') ? content.length < 65_536 : undefined) },

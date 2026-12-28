@@ -1,6 +1,7 @@
 import { initialState, update, view, type DiagramAction } from '../lib/diagram';
 import type { Diagram } from '../lib/schema';
 import { resting, spring } from '../lib/spring';
+import { giveFocus, onFocusMoved } from './focus';
 
 const page = document.documentElement;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -52,16 +53,16 @@ export function mountDiagram(root: HTMLElement): void {
       back.textContent = buttons.back;
       next.textContent = buttons.next;
     }
-    if (action.type === 'follow') next.focus({ preventScroll: true });
-    else if (action.type !== 'select' && !buttons) follow.focus({ preventScroll: true });
+    if (action.type === 'follow') giveFocus(next);
+    else if (action.type !== 'select' && !buttons) giveFocus(follow);
     scroller.show(part);
   };
 
   for (const [id, part] of parts) {
     part.firstElementChild!.addEventListener('click', () => act({ type: 'select', part: id }));
     // The browser doesn't know the panel can be in front of what it just scrolled to
-    part.addEventListener('focusin', ({ target }) => {
-      if ((target as Element).matches(':focus-visible')) scroller.show(part);
+    onFocusMoved(part, (target) => {
+      if (target.matches(':focus-visible')) scroller.show(part);
     });
   }
   const isMeant = ignoreStrayClicks();

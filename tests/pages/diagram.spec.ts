@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Diagram } from '../../src/lib/schema';
+import { imitateTabs, openRealTabs } from './real-tabs';
 
 const projects = ['precision-arena', 'login-system', 'wintrade', 'quercus-tracker'];
 
@@ -15,21 +16,21 @@ async function open(page: Page, id: string): Promise<Diagram> {
   return JSON.parse((await page.locator('script[data-diagram-data]').textContent())!);
 }
 
-/** Waits until the page has stopped scrolling and the dot has stopped moving */
-const settle = (page: Page) =>
-  page.evaluate(async () => {
-    const dot = document.querySelector('.you')!;
-    const place = () => {
-      const { x, y } = dot.getBoundingClientRect();
-      return `${x} ${y} ${scrollY}`;
-    };
-    for (let still = 0, last = place(); still < 12; ) {
-      await new Promise(requestAnimationFrame);
-      const now = place();
-      still = now === last ? still + 1 : 0;
-      last = now;
-    }
-  });
+/** Waits until the page has stopped scrolling and the dot has stopped moving. Runs in the page. */
+async function untilStill() {
+  const dot = document.querySelector('.you')!;
+  const place = () => {
+    const { x, y } = dot.getBoundingClientRect();
+    return `${x} ${y} ${scrollY}`;
+  };
+  for (let still = 0, last = place(); still < 12; ) {
+    await new Promise(requestAnimationFrame);
+    const now = place();
+    still = now === last ? still + 1 : 0;
+    last = now;
+  }
+}
+const settle = (page: Page) => page.evaluate(untilStill);
 
 /** How far the middle of the dot is from the top left corner of the part being explained */
 const distance = (page: Page) =>
@@ -490,6 +491,64 @@ test('a part reached with Tab is never behind the panel', async ({ page, isMobil
     expect(part.bottom, label).toBeLessThan(sheet.top);
     await page.keyboard.press('Tab');
   }
+});
+
+test.describe('coming back to the window', () => {
+  // All three run in the page. The visitor has scrolled on, and the focus is still on something in the diagram.
+  const scrollOn = () => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' });
+  const startExample = () => document.querySelector<HTMLElement>('.follow')!.click();
+  const lookAtFocus = () => {
+    const el = document.activeElement!;
+    const { top, bottom } = el.getBoundingClientRect();
+    return { isPart: !!el.closest('.part'), isStep: el.matches('.step-on'), isMarked: el.matches(':focus-visible'), scrollY, isInView: top > 0 && bottom < innerHeight };
+  };
+
+  test('leaves the page where it is, with a real change of tab', async ({ page, browserName, baseURL }) => {
+    test.skip(browserName !== 'chromium', "no other browser lets a test take the focus away, so there it's imitated below");
+    const tab = await openRealTabs(`${baseURL}/projects/precision-arena/`, page.viewportSize()!);
+    const expectSamePlace = async (focused: object) => {
+      await tab.evaluate(scrollOn);
+      await tab.evaluate(untilStill);
+      const before = await tab.evaluate(lookAtFocus);
+      expect(before).toMatchObject({ ...focused, isMarked: true, isInView: false });
+      await tab.leaveAndReturn();
+      await tab.evaluate(untilStill);
+      expect.soft(await tab.evaluate(lookAtFocus)).toEqual(before);
+    };
+    try {
+      for (let presses = 0; presses < 30 && !(await tab.evaluate(lookAtFocus)).isPart; presses++) await tab.pressTab();
+      await expectSamePlace({ isPart: true });
+      // From there, Tab brings the part it reaches into view again
+      await tab.pressTab();
+      await expect.poll(() => tab.evaluate(lookAtFocus)).toMatchObject({ isPart: true, isInView: true });
+      await tab.evaluate(startExample);
+      await expectSamePlace({ isStep: true });
+    } finally {
+      await tab.close();
+    }
+  });
+
+  test('leaves the page where it is, with the same events', async ({ page }) => {
+    const diagram = await open(page, 'precision-arena');
+    const [first, second] = partsOf(diagram).map(({ label }) => button(page, label));
+    const expectSamePlace = async (focused: object) => {
+      await page.evaluate(scrollOn);
+      await settle(page);
+      const before = await page.evaluate(lookAtFocus);
+      expect(before).toMatchObject({ ...focused, isMarked: true, isInView: false });
+      await imitateTabs(page, 'leave');
+      await imitateTabs(page, 'return');
+      await settle(page);
+      expect.soft(await page.evaluate(lookAtFocus)).toEqual(before);
+    };
+    await page.keyboard.press('Tab');
+    await first!.focus();
+    await expectSamePlace({ isPart: true });
+    await second!.focus();
+    await expect.poll(() => page.evaluate(lookAtFocus)).toMatchObject({ isPart: true, isInView: true });
+    await page.evaluate(startExample);
+    await expectSamePlace({ isStep: true });
+  });
 });
 
 test('the dot arrives even if no frame is ever drawn', async ({ page }) => {
