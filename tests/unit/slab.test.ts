@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { slabSize, turn } from '../../src/lib/slab';
+import { turn } from '../../src/lib/slab';
 
 test('rests on each project', () => {
   expect([0, 1, 2, 3].map((i) => turn(i / 3, 4))).toEqual([0, 1, 2, 3].map((index) => ({ index, degrees: 0 })));
@@ -28,11 +28,4 @@ test('turns one way only, and in step with the scroll', () => {
     // No leap anywhere: a thousandth of a project's scrolling never turns it a whole degree
     expect(now - steps[i]!).toBeLessThan(1);
   });
-});
-
-test.each([[1366, 650], [1920, 1080], [1024, 640], [360, 740], [320, 568], [740, 360]])('fits between the words at %i × %i', (width, height) => {
-  const captionTop = height < 520 ? height : height - 130, s = slabSize({ nameBottom: height * 0.3, captionTop, width, height });
-  expect(s.width / 1.633).toBeLessThanOrEqual(s.bottom - s.top);
-  expect(s.top).toBeGreaterThan(height * 0.3);
-  expect(s.width).toBeGreaterThan(100);
 });

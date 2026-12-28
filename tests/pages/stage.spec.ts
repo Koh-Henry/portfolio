@@ -1,10 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { contrast } from '../../src/lib/contrast';
-import { slabSize, turn } from '../../src/lib/slab';
+import { turn } from '../../src/lib/slab';
 
-/** The brief's six */
-const screens = [[1366, 650], [1920, 1080], [1024, 640], [360, 740], [320, 568], [740, 360]] as const;
+/** The brief's six, and the most of the width the slab may take on each */
+const screens = [[1366, 650, 0.62], [1920, 1080, 0.62], [1024, 640, 0.62], [360, 740, 0.88], [320, 568, 0.88], [740, 360, 0.42]] as const;
 const ink = 'rgb(20, 20, 20)';
 const pistachio = 'rgb(189, 218, 159)';
 const raspberry = 'rgb(233, 20, 94)';
@@ -243,7 +243,7 @@ test.describe('a link lands on its project', () => {
   });
 });
 
-for (const [width, height] of screens) {
+for (const [width, height, share] of screens) {
   test(`nothing touches at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page);
@@ -251,17 +251,21 @@ for (const [width, height] of screens) {
       await goTo(page, index);
       await expectClear(page, title);
     }
-    // The stylesheet sizes the slab. slab.ts has to come to the same answer.
     const { nameBottom, captionTop, slab } = await page.evaluate(() => {
-      const top = document.querySelector('.view')!.getBoundingClientRect().top;
       const all = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect());
       return {
-        nameBottom: Math.max(...all('.stage h2').map(({ bottom }) => bottom)) - top,
-        captionTop: Math.min(...all('.cap').map((box) => box.top)) - top,
+        nameBottom: Math.max(...all('.stage h2').map(({ bottom }) => bottom)),
+        captionTop: Math.min(...all('.cap').map(({ top }) => top)),
         slab: document.querySelector('.slab')!.getBoundingClientRect(),
       };
     });
-    expect(Math.abs(slab.width - slabSize({ nameBottom, captionTop, width, height }).width)).toBeLessThan(2);
+    // Held sideways, a phone has the words beside the slab instead of under it
+    const [top, bottom] = [nameBottom + 14, height < 520 ? height - 16 : captionTop - 20];
+    expect(slab.top).toBeGreaterThanOrEqual(top - 1);
+    expect(slab.bottom).toBeLessThanOrEqual(bottom + 1);
+    expect(slab.width / slab.height).toBeCloseTo(1600 / 980, 2);
+    // As large as the room allows
+    expect(Math.abs(slab.width - Math.min(width * share, ((bottom - top) * 1600) / 980))).toBeLessThan(2);
   });
 
   test(`names fill the line at ${width} × ${height}`, async ({ page }) => {

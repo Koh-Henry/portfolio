@@ -11,19 +11,3 @@ export function turn(progress: number, count: number): { index: number; degrees:
   const turned = smooth(clamp((place - from - rest) / turning, 0, 1));
   return turned < 0.5 ? { index: from, degrees: turned * 180 } : { index: from + 1, degrees: turned * 180 - 180 };
 }
-
-/** Width over height, a hair wider than the pictures' 1600 by 980 */
-const shape = 1.633;
-
-/** The slab takes the room between the longest name and the longest words. In a short window it has the right half to itself. */
-export function slabSize({ nameBottom, captionTop, width, height }: { nameBottom: number; captionTop: number; width: number; height: number }): {
-  top: number;
-  bottom: number;
-  width: number;
-} {
-  const isShort = height < 520;
-  const top = nameBottom + 14;
-  const bottom = isShort ? height - 16 : captionTop - 20;
-  const share = isShort ? 0.42 : width < 760 ? 0.88 : 0.62;
-  return { top, bottom, width: Math.min(width * share, (bottom - top) * shape) };
-}
