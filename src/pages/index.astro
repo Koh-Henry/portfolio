@@ -1,17 +1,63 @@
 ---
+import { getCollection } from 'astro:content';
+import Bar from '../components/Bar.astro';
+import ProjectCard from '../components/ProjectCard.astro';
 import { site } from '../data/site';
 import Page from '../layouts/Page.astro';
+import { cardCell, visibleProjects } from '../lib/projects';
 
 const [hello = '', ...lines] = site.greeting;
+const projects = visibleProjects(await getCollection('projects'));
+const jobs = (await getCollection('experience')).sort((a, b) => a.data.order - b.data.order);
+const last = cardCell(projects.length);
 ---
 
 <Page title="Henry Koh, software developer" description={site.description} look="formal">
-  <main class="wrap">
-    <div class="grid">
+  <Bar current="henry" creativeHref="/creative/" />
+  <main class="wrap" id="top">
+    <div class="grid" id="projects">
       <div class="hi">
         <h1>{hello.replace(/\.$/, '')}<i class="stop" aria-hidden="true"></i><span class="sr">.</span></h1>
         {lines.map((line) => <p>{line}</p>)}
       </div>
+      <h2 class="sr">Projects</h2>
+      {projects.map((entry, index) => <ProjectCard entry={entry} index={index} />)}
+      <div class="end" style={`grid-area: ${last.row} / ${last.column}`}>
+        <p>{site.seeking}</p>
+        <a class="btn pull" href="/resume.pdf"><span>Resume</span></a>
+      </div>
     </div>
+
+    <section class="list" id="experience">
+      <h2>Experience</h2>
+      {
+        jobs.map(({ data: job }) => (
+          <div class="job">
+            <h3>{job.place} <span>{job.role}</span></h3>
+            <p>{job.line}</p>
+            <p class="dates">{job.dates}</p>
+          </div>
+        ))
+      }
+    </section>
+
+    <section class="list" id="about">
+      <h2>About</h2>
+      <dl>
+        {site.facts.map(({ label, text }) => <><dt>{label}</dt><dd>{text}</dd></>)}
+      </dl>
+    </section>
   </main>
+  <footer class="wrap">
+    <a href={site.github}>GitHub</a>
+    <a href={site.source}>How this site is built</a>
+  </footer>
 </Page>
+
+<script>
+  import { mountPictures } from '../scripts/pictures';
+  import { mountPull } from '../scripts/pull';
+
+  mountPictures(document);
+  mountPull(document.querySelector<HTMLElement>('.end .pull')!, 'slight');
+</script>

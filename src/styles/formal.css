@@ -12,6 +12,7 @@
   --edge: rgb(22 40 76 / .55);
   --dot: #FFB547;
   --on-dot: #16284C;
+  --shine: rgb(255 255 255 / .75);
   --ground: var(--page);
   --out: cubic-bezier(.22, 1, .36, 1);
   --spring: cubic-bezier(.34, 1.4, .5, 1);
@@ -26,10 +27,11 @@
     --raised: #22365F;
     --line: rgb(239 232 218 / .16);
     --edge: rgb(239 232 218 / .5);
+    --shine: rgb(255 255 255 / .12);
   }
 }
 
-html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+html { scroll-behavior: smooth; scroll-padding: 88px 0 16px; }
 body { background: var(--page); color: var(--text); font: 400 1.1875rem/1.5 var(--font); font-synthesis: none; }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
 a { text-underline-offset: .18em; text-decoration-thickness: 1px; text-decoration-color: var(--edge); }
@@ -42,20 +44,38 @@ a:hover { text-decoration-color: currentColor; }
 .bar .wrap { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 16px; padding-bottom: 16px; }
 .bar nav, .side { pointer-events: auto; display: flex; align-items: center; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 4px; height: 46px; font-size: 1.0625rem; line-height: 1; }
 .bar nav { position: relative; margin-left: -13px; }
-.bar nav a { position: relative; padding: 10px 12px; text-decoration: none; color: var(--muted); border-radius: 8px; transition: color .2s; }
+/* The ground under each word is 36px tall, 4px inside the bar all round. The area to tap is as tall as the bar. */
+.bar nav a, .side > button, .side > a { position: relative; display: flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 8px; text-decoration: none; }
+.bar nav a::after, .side > button::after, .side > a::after { content: ""; position: absolute; inset: -5px 0; }
+.bar nav a { color: var(--muted); transition: color .2s; }
 .bar nav a[aria-current], .bar nav a:hover { color: var(--text); }
-.glide { position: absolute; top: 4px; bottom: 4px; left: var(--l, 4px); right: var(--r, auto); background: var(--card); border-radius: 8px; }
+/* The current link has its own ground until the script lays the gliding one under it */
+.bar nav a[aria-current] { background: var(--card); }
+.glide { display: none; position: absolute; top: 4px; bottom: 4px; background: var(--card); border-radius: 8px; }
+.glide.on { display: block; }
+.glide.on ~ a[aria-current] { background: none; }
 .glide.fwd { transition: right .22s var(--out), left .46s var(--out); }
 .glide.back { transition: left .22s var(--out), right .46s var(--out); }
 .side { gap: 2px; margin-right: -5px; }
-.side > button, .side > a { border: 0; background: none; padding: 10px 12px; border-radius: 8px; cursor: pointer; text-decoration: none; line-height: 1; }
+.side > button { border: 0; background: none; cursor: pointer; line-height: 1; }
 .side > button:hover { background: var(--card); }
-.switch { display: flex; align-items: center; gap: 10px; color: var(--text); }
+.switch { gap: 10px; color: var(--text); }
 .track { width: 42px; height: 24px; border-radius: 12px; background: var(--text); position: relative; flex: none; }
 .knob { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 9px; background: var(--dot); transition: left .3s var(--out), width .3s var(--out); }
 .switch:hover .knob { width: 22px; }
 .switch.flip .knob { left: 21px; width: 18px; animation: squash .34s var(--out); }
 @keyframes squash { 0% { left: 3px; width: 18px; } 45% { left: 6px; width: 30px; } 100% { left: 21px; width: 18px; } }
+
+/* The Contact menu grows from its button. The script places it, and these places are for when there is none. */
+.menu { pointer-events: auto; position: fixed; inset: 68px max(24px, 50% - 576px) auto auto; margin: 0; width: 290px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--text); box-shadow: 0 12px 32px rgb(14 26 51 / .14); transform: scale(.6); transform-origin: var(--ox, 45%) 0; opacity: 0; transition: transform .26s var(--out), opacity .16s, display .26s allow-discrete, overlay .26s allow-discrete; }
+.menu:popover-open { transform: none; opacity: 1; }
+@starting-style { .menu:popover-open { transform: scale(.6); opacity: 0; } }
+.menu a, .menu button { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 10px 12px; border: 0; border-radius: 6px; background: none; text-decoration: none; text-align: left; cursor: pointer; font-size: 1.0625rem; line-height: 1.3; }
+.menu a:hover, .menu button:hover { background: var(--card); }
+.swap { display: grid; flex: none; width: 18px; height: 18px; }
+.swap svg { grid-area: 1 / 1; transition: opacity .2s, filter .2s, scale .2s; }
+.swap .tick, .done .pages { opacity: 0; filter: blur(4px); scale: .7; }
+.done .tick { opacity: 1; filter: none; scale: 1; }
 
 /* Buttons */
 .btn { display: inline-block; background: var(--dot); color: var(--on-dot); font-weight: 600; text-decoration: none; padding: 12px 22px; border-radius: 12px; line-height: 1.2; }
@@ -65,11 +85,45 @@ h1 { font-size: clamp(3rem, 6vw, 4.25rem); line-height: 1; letter-spacing: -.025
 h2 { font-size: 2rem; line-height: 1.2; letter-spacing: -.015em; font-weight: 400; margin: 0 0 18px; }
 .stop { display: inline-block; width: .17em; height: .17em; border-radius: 50%; background: var(--dot); margin-left: .05em; }
 
-/* Greeting */
-.grid { padding-top: 8px; }
-.hi { padding-top: 6px; }
+/* Greeting and cards. A card spans a tall row and a short one, which staggers the two columns. */
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 252px 184px; gap: 16px; padding-top: 8px; }
+.hi { grid-area: 1 / 1; padding-top: 6px; }
 .hi p { font-size: clamp(1.5rem, 2.8vw, 2rem); line-height: 1.3; letter-spacing: -.01em; color: var(--muted); }
 .hi h1 + p { margin-top: 14px; }
+.card { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 10px; border-radius: 16px; background: var(--card); color: inherit; text-decoration: none; }
+.card h3 { --arrow: calc(14px + .5em); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; padding: 8px 10px 16px; font-size: 1.1875rem; line-height: 1.3; font-weight: 500; }
+/* When the name and these words don't fit on one line, the words go below, and the arrow stays with them */
+.card h3 span { flex: 1 1 auto; padding-right: var(--arrow); color: var(--muted); font-weight: 400; }
+.go { flex: none; align-self: center; width: 14px; height: 14px; margin-left: calc(-1 * var(--arrow)); color: var(--muted); transition: translate .25s var(--out), color .2s; }
+.card:hover .go { translate: 2px -2px; color: var(--text); }
+.end { display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 24px; padding-left: 20px; }
+.end p { max-width: 9.5em; font-size: clamp(2rem, 3.6vw, 2.875rem); line-height: 1.1; letter-spacing: -.02em; }
+
+/* Pictures */
+.pic { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 6px; background: var(--line); }
+.pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; transition: scale .5s var(--out); }
+.pic[data-focus='center'] img { object-position: center; }
+.card:hover .pic img { scale: 1.015; }
+.draw { background: none; color: var(--text); }
+.draw svg { display: block; width: 100%; height: 100%; }
+/* A late picture is uncovered by its own shimmer */
+.wait img, .in img { mask: linear-gradient(105deg, #000 45%, transparent 55%) 100% 0 / 300% 100%; }
+.in img { mask-position: 0 0; animation: uncover .7s linear; }
+.in::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 45%, var(--shine) 50%, transparent 55%) 0 0 / 300% 100%; animation: shimmer .7s linear; }
+@keyframes uncover { from { mask-position: 100% 0; } }
+@keyframes shimmer { from { background-position: 100% 0; } }
+
+/* Experience and About */
+.list { padding-top: 88px; }
+.job { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 2px 16px; padding: 18px 0; border-top: 1px solid var(--line); }
+.job h3 { font-size: 1.1875rem; font-weight: 500; line-height: 1.5; }
+.job h3 span { display: block; font-weight: 400; color: var(--muted); }
+.job p { color: var(--muted); }
+.job .dates { min-width: 9.5em; text-align: right; }
+dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+dt, dd { padding: 14px 0; border-top: 1px solid var(--line); }
+dt { color: var(--muted); }
+footer.wrap { display: flex; gap: 24px; margin-top: 88px; padding-bottom: 40px; color: var(--muted); }
 
 /* 404 */
 .missed { padding-top: 14px; }
@@ -82,8 +136,21 @@ h2 { font-size: 2rem; line-height: 1.2; letter-spacing: -.015em; font-weight: 40
   .bar nav { margin-left: 0; }
   .bar nav a:nth-of-type(n+3) { display: none; }
   .side { margin-right: 0; }
-  .bar nav a, .side > button, .side > a { padding: 12px 9px; }
+  /* Under 394px the padding gives way evenly, so each word stays in the middle of its ground */
+  .bar nav a, .side > button, .side > a { padding-inline: min(9px, (100vw - 305px) / 10); }
   .switch .word { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-  .grid { padding-top: 16px; }
+  .grid { display: flex; flex-direction: column; padding-top: 16px; }
   .hi { padding: 0 0 20px; }
+  .pic { flex: none; aspect-ratio: 1600 / 1000; }
+  .card h3 span { flex-basis: 100%; }
+  .end { gap: 18px; padding: 24px 0 0; }
+  .list { padding-top: 64px; }
+  .job, dl { grid-template-columns: minmax(0, 1fr); }
+  .job .dates { order: -1; text-align: left; }
+  dt { padding-bottom: 0; }
+  dd { border: 0; padding-top: 0; }
+}
+@media (max-width: 340px) {
+  .bar nav, .side { font-size: .9375rem; }
+  .bar nav a, .side > button, .side > a { padding-inline: calc((100vw - 281px) / 10); }
 }

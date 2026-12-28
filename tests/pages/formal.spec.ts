@@ -1,0 +1,340 @@
+import { expect, test, type Page } from '@playwright/test';
+import { site } from '../../src/data/site';
+
+const cards = [
+  { id: 'precision-arena', title: 'PrecisionArena', card: 'Aim trainer, with Kevin Huang' },
+  { id: 'login-system', title: 'Login System', card: 'Users and admins, kept apart' },
+  { id: 'wintrade', title: 'WinTrade', card: 'Market replay, no peeking ahead' },
+  { id: 'quercus-tracker', title: 'Quercus Course Tracker', card: 'Team of five' },
+];
+const places = [
+  'E.J. Pratt Library, U of T',
+  'U of T Web Development Club',
+  'School basketball tournament, Calgary',
+  'Mee Rae Learning & Development, Calgary',
+];
+const pictureFiles = '**/*.webp';
+
+const currentLinks = (page: Page) => page.getByRole('navigation', { name: 'Main' }).locator('[aria-current]');
+
+test.describe('what it says', () => {
+  test.beforeEach(({ page }) => page.goto('/'));
+
+  test('shows the projects in order', async ({ page }) => {
+    const headings = page.locator('#projects h3');
+    await expect(headings).toHaveCount(cards.length);
+    for (const [index, { id, title }] of cards.entries()) {
+      await expect(headings.nth(index)).toContainText(title);
+      const links = page.getByRole('link').filter({ has: page.locator('h3', { hasText: title }) });
+      await expect(links).toHaveCount(1);
+      await expect(links).toHaveAttribute('href', `/projects/${id}/`);
+    }
+  });
+
+  test('cards say only what they should', async ({ page }) => {
+    const texts = await page.locator('.card').evaluateAll((all) =>
+      all.map((card) => {
+        const copy = card.cloneNode(true) as Element;
+        // Login System's picture is a drawing with words in it
+        copy.querySelectorAll('[role="img"]').forEach((drawing) => drawing.remove());
+        return copy.textContent!.replace(/\s+/g, ' ').trim();
+      }),
+    );
+    expect(texts).toEqual(cards.map(({ title, card }) => `${title} ${card}`));
+  });
+
+  test('every card has a picture with words for it', async ({ page }) => {
+    for (const { title } of cards) {
+      const card = page.locator('.card').filter({ hasText: title });
+      await expect(card.getByRole('img')).toHaveAccessibleName(/\w+ \w+/);
+    }
+  });
+
+  test('lists four jobs, newest first', async ({ page }) => {
+    const headings = page.locator('#experience h3');
+    await expect(headings).toHaveCount(places.length);
+    for (const [index, place] of places.entries()) await expect(headings.nth(index)).toContainText(place);
+  });
+
+  test('gives the facts and the ways to reach him', async ({ page }) => {
+    const about = page.locator('#about');
+    await expect(about.getByRole('term')).toHaveText(site.facts.map((fact) => fact.label));
+    await expect(about.getByRole('definition')).toHaveText(site.facts.map((fact) => fact.text));
+
+    await expect(page.getByText(site.seeking)).toBeVisible();
+    const resumes = page.getByRole('link', { name: 'Resume' });
+    await expect(resumes).toHaveCount(2);
+    for (const resume of await resumes.all()) await expect(resume).toHaveAttribute('href', '/resume.pdf');
+    await expect(page.getByRole('link', { name: 'How this site is built' })).toHaveAttribute('href', site.source);
+    await expect(
+      page.getByRole('link', { name: 'Creative, off. Go to the creative side', exact: true }),
+    ).toHaveAttribute('href', '/creative/');
+  });
+});
+
+test.describe('how it fits', () => {
+  test('the essentials show without scrolling', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'for laptops');
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Resume' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('heading', { name: 'PrecisionArena' })).toBeInViewport({ ratio: 1 });
+  });
+
+  for (const width of [1366, 1024, 820, 360]) {
+    test(`cards never overlap at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      const { boxes, pageWidth, pageHeight } = await page.evaluate(() => ({
+        // A block's contents count too: they can spill out of a box that stays in place
+        boxes: [...document.querySelectorAll('.hi, .card, .end')].map((block) => {
+          const parts = [block, ...block.children].map((part) => part.getBoundingClientRect());
+          return {
+            name: block.textContent!.trim().slice(0, 24),
+            left: Math.min(...parts.map((part) => part.left)),
+            right: Math.max(...parts.map((part) => part.right)),
+            top: Math.min(...parts.map((part) => part.top)) + scrollY,
+            bottom: Math.max(...parts.map((part) => part.bottom)) + scrollY,
+          };
+        }),
+        pageWidth: document.documentElement.clientWidth,
+        pageHeight: document.documentElement.scrollHeight,
+      }));
+
+      expect(boxes.length).toBeGreaterThan(2);
+      for (const [index, a] of boxes.entries()) {
+        expect(a.left, a.name).toBeGreaterThanOrEqual(0);
+        expect(a.right, a.name).toBeLessThanOrEqual(pageWidth);
+        expect(a.bottom, a.name).toBeLessThanOrEqual(pageHeight);
+        for (const b of boxes.slice(index + 1)) {
+          const apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+          expect(apart, `${a.name} and ${b.name}`).toBe(true);
+        }
+      }
+    });
+  }
+});
+
+test.describe('the bar', () => {
+  for (const width of [820, 390, 360, 320]) {
+    test(`its words sit in the middle of their boxes at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      const spaces = await page.locator('.bar nav a, .side > a:first-child, .side > button').evaluateAll((all) =>
+        all.filter((item) => (item as HTMLElement).offsetWidth).map((item) => {
+          const words = document.createRange();
+          words.selectNodeContents(item);
+          const [text, box] = [words.getBoundingClientRect(), item.getBoundingClientRect()];
+          return { name: item.textContent, before: text.left - box.left, after: box.right - text.right };
+        }),
+      );
+      expect(spaces).toHaveLength(4);
+      for (const { name, before, after } of spaces) {
+        expect(before, name!).toBeGreaterThan(3);
+        expect(Math.abs(before - after), name!).toBeLessThan(1);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    });
+  }
+
+  test('shows where you are', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'phones have no Experience link');
+    await page.goto('/');
+    await expect(currentLinks(page)).toHaveText(['Henry']);
+    await page.locator('#experience').evaluate((section) => section.scrollIntoView());
+    await expect(currentLinks(page)).toHaveText(['Experience']);
+    await expect(async () => {
+      const link = (await currentLinks(page).boundingBox())!;
+      const glide = (await page.locator('.glide').boundingBox())!;
+      expect(Math.abs(glide.x - link.x)).toBeLessThan(1);
+      expect(Math.abs(glide.width - link.width)).toBeLessThan(1);
+      expect(glide.y).toBeLessThanOrEqual(link.y + 1);
+      expect(glide.y + glide.height).toBeGreaterThanOrEqual(link.y + link.height - 1);
+    }).toPass({ timeout: 2000 });
+  });
+
+  test('marks Projects when asked for, even with the first one already in view', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Projects' }).click();
+    await expect(currentLinks(page)).toHaveText(['Projects']);
+    await page.getByRole('link', { name: 'Henry', exact: true }).click();
+    await expect(currentLinks(page)).toHaveText(['Henry']);
+  });
+
+  test('Contact opens, copies and closes', async ({ page, context, browserName }) => {
+    // Only Chromium can be asked for the clipboard. The others report what the page wrote.
+    if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    else
+      await page.addInitScript(() => {
+        let written = '';
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText: async (text: string) => void (written = text), readText: async () => written },
+        });
+      });
+    await page.goto('/');
+
+    const contact = page.getByRole('button', { name: 'Contact' });
+    const address = page.getByRole('button', { name: site.email });
+    await expect(address).toBeHidden();
+    await contact.click();
+    await expect(address).toBeVisible();
+    await expect(page.locator('.menu').getByRole('link')).toHaveText(['GitHub']);
+    await expect(async () => {
+      const button = (await contact.boundingBox())!;
+      const menu = (await page.locator('.menu').boundingBox())!;
+      const middle = button.x + button.width / 2;
+      expect(menu.y).toBeGreaterThanOrEqual(button.y + button.height);
+      expect(menu.y).toBeLessThan(button.y + button.height + 20);
+      expect(menu.x).toBeLessThan(middle);
+      expect(menu.x + menu.width).toBeGreaterThan(middle);
+    }).toPass({ timeout: 2000 });
+    await expect(page.locator('.menu')).toBeInViewport({ ratio: 1 });
+
+    await address.click();
+    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(site.email);
+    await expect(address).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(address).toBeHidden();
+    await expect(contact).toBeFocused();
+  });
+
+  test('the keyboard reaches everything, and focus keeps its corners', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'for laptops');
+    await page.goto('/');
+    const reached: string[] = [];
+    const wanted = ['Henry', 'Projects', 'Experience', 'About', 'Resume', 'Contact', 'Creative, off. Go to the creative side'];
+    const focused = page.locator(':focus');
+    for (let i = 0; i < wanted.length; i++) {
+      await page.keyboard.press('Tab');
+      reached.push(await focused.evaluate((el) => el.ariaLabel ?? el.textContent!.trim()));
+    }
+    expect(reached).toEqual(wanted);
+    for (const { title } of cards) {
+      await page.keyboard.press('Tab');
+      await expect(focused).toContainText(title);
+      await expect(focused).toHaveCSS('outline-style', 'solid');
+      await expect(focused).toHaveCSS('border-radius', '16px');
+    }
+  });
+
+  test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('Contact works', async ({ page }) => {
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Contact' }).click();
+      const mail = page.getByRole('link', { name: site.email });
+      await expect(mail).toBeInViewport({ ratio: 1 });
+      await expect(mail).toHaveAttribute('href', `mailto:${site.email}`);
+      const github = page.locator('.menu').getByRole('link', { name: 'GitHub' });
+      await expect(github).toBeInViewport({ ratio: 1 });
+      await expect(github).toHaveAttribute('href', site.github);
+      await expect(page.getByRole('button', { name: site.email })).toBeHidden();
+    });
+
+    test('the current link has its own ground', async ({ page }) => {
+      await page.goto('/');
+      await expect(currentLinks(page)).toHaveText(['Henry']);
+      await expect(currentLinks(page)).toHaveCSS('background-color', 'rgb(246, 242, 233)');
+      await expect(page.locator('.glide')).toBeHidden();
+    });
+  });
+});
+
+test.describe('pictures', () => {
+  const first = (page: Page) => page.locator('.card').first();
+
+  test('a late picture is uncovered', async ({ page }) => {
+    await page.route(pictureFiles, async (route) => {
+      await new Promise((done) => setTimeout(done, 800));
+      await route.continue();
+    });
+    await page.goto('/', { waitUntil: 'commit' });
+    await expect(first(page).locator('.wait')).toHaveCount(1);
+    // Timed inside the page, from the moment the picture arrives, so a busy machine doesn't count against it
+    const uncovering = await first(page).locator('img').evaluate(async (img: HTMLImageElement) => {
+      if (!img.complete) await new Promise((arrived) => img.addEventListener('load', arrived, { once: true }));
+      const start = performance.now();
+      while (getComputedStyle(img).maskImage !== 'none') await new Promise(requestAnimationFrame);
+      return { time: performance.now() - start, width: img.naturalWidth };
+    });
+    expect(uncovering.width).toBeGreaterThan(0);
+    expect(uncovering.time).toBeLessThan(1500);
+    await expect(first(page).locator('.wait')).toHaveCount(0);
+  });
+
+  test('a ready picture just shows', async ({ page }) => {
+    await page.addInitScript(() => {
+      const late: string[] = [];
+      Object.assign(window, { late });
+      new MutationObserver((changes) => {
+        for (const { target } of changes)
+          if ((target as Element).classList.contains('wait')) late.push((target as Element).className);
+      }).observe(document, { subtree: true, attributeFilter: ['class'] });
+    });
+    const seeEveryPicture = async () => {
+      const pictures = await page.locator('.card img').all();
+      expect(pictures.length).toBeGreaterThan(0);
+      for (const picture of pictures) {
+        await picture.scrollIntoViewIfNeeded();
+        await expect(picture).toHaveJSProperty('complete', true);
+      }
+    };
+    await page.goto('/');
+    await seeEveryPicture();
+    await page.goto('/');
+    await seeEveryPicture();
+    expect(await page.evaluate(() => (window as unknown as { late: string[] }).late)).toEqual([]);
+  });
+
+  test("a broken picture doesn't hide its card", async ({ page }) => {
+    // Slow to fail, so the cover is already on when it does
+    await page.route(pictureFiles, async (route) => {
+      await new Promise((done) => setTimeout(done, 500));
+      await route.abort();
+    });
+    await page.goto('/', { waitUntil: 'commit' });
+    await expect(first(page).locator('.wait')).toHaveCount(1);
+    await page.waitForTimeout(1000);
+    expect(await page.locator('.wait').count()).toBe(0);
+    const picture = first(page).locator('img');
+    await expect(picture).toBeVisible();
+    await expect(picture).toHaveAccessibleName(/An official ranked result/);
+    await expect(picture).toHaveCSS('mask-image', 'none');
+    await expect(first(page).getByRole('heading')).toBeVisible();
+  });
+});
+
+test.describe('the Resume button', () => {
+  const button = (page: Page) => page.locator('.end').getByRole('link', { name: 'Resume' });
+  const shift = (page: Page) =>
+    button(page).evaluate((link) => {
+      const { e, f } = new DOMMatrix(getComputedStyle(link).transform);
+      // Adding 0 turns -0 into 0
+      return [Math.round(e) + 0, Math.round(f) + 0];
+    });
+
+  test('leans toward the cursor and lets go', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no cursor on a phone');
+    await page.goto('/');
+    await button(page).evaluate((link) => link.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const box = (await button(page).boundingBox())!;
+    // 30 px past the right edge is within reach, 60 px isn't
+    await page.mouse.move(box.x + box.width + 30, box.y + box.height / 2);
+    await expect.poll(() => shift(page)).toEqual([Math.round((box.width / 2 + 30) * 0.12), 0]);
+    await page.mouse.move(box.x + box.width + 60, box.y + box.height / 2);
+    await expect.poll(() => shift(page)).toEqual([0, 0]);
+  });
+
+  test('stays still when motion is reduced', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'no cursor on a phone');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await button(page).hover();
+    expect(await shift(page)).toEqual([0, 0]);
+  });
+});

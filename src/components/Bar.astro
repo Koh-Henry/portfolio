@@ -1,0 +1,51 @@
+---
+import { site } from '../data/site';
+import Switch from './Switch.astro';
+
+interface Props {
+  current: 'henry' | 'projects';
+  creativeHref: string;
+}
+
+const { current, creativeHref } = Astro.props;
+const onFormalPage = current === 'henry';
+const formalPage = onFormalPage ? '' : '/';
+const links = [
+  { id: 'henry', label: 'Henry', href: onFormalPage ? '#top' : '/' },
+  { id: 'projects', label: 'Projects', href: `${formalPage}#projects` },
+  { id: 'experience', label: 'Experience', href: `${formalPage}#experience` },
+  { id: 'about', label: 'About', href: `${formalPage}#about` },
+];
+---
+
+<header class="bar">
+  <div class="wrap">
+    <nav aria-label="Main">
+      <i class="glide" aria-hidden="true"></i>
+      {links.map(({ id, label, href }) => <a href={href} aria-current={id === current ? 'true' : undefined}>{label}</a>)}
+    </nav>
+    <div class="side">
+      <a href="/resume.pdf">Resume</a>
+      <button type="button" class="contact" popovertarget="contact-menu">Contact</button>
+      <Switch href={creativeHref} on={false} />
+    </div>
+    <div class="menu" id="contact-menu" popover>
+      <a class="mail" href={`mailto:${site.email}`}>{site.email}</a>
+      <button type="button" class="copy" hidden>
+        <span>{site.email}</span>
+        <span class="swap" aria-hidden="true">
+          <svg class="pages" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="6" y="6" width="9" height="9" rx="2" /><path d="M12 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h1" /></svg>
+          <svg class="tick" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m4 9.5 3.5 3.5L14 5.5" /></svg>
+        </span>
+      </button>
+      <a href={site.github}>GitHub</a>
+      {site.linkedin && <a href={site.linkedin}>LinkedIn</a>}
+    </div>
+  </div>
+</header>
+
+<script>
+  import { mountBar } from '../scripts/bar';
+
+  mountBar(document.querySelector<HTMLElement>('.bar')!);
+</script>

@@ -12,8 +12,9 @@ button { font: inherit; color: inherit; }
 .pull span { display: inline-block; transition: transform .45s var(--spring); }
 .pull.near, .pull.near span { transition-duration: .12s; }
 
-[data-look='formal'] :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 6px; }
-[data-look='creative'] :focus-visible { outline: 3px solid var(--i); outline-offset: 3px; border-radius: 8px; }
+/* :where() lets a card or button keep its own corners while focused */
+:where([data-look='formal']) :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 6px; }
+:where([data-look='creative']) :focus-visible { outline: 3px solid var(--i); outline-offset: 3px; border-radius: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto !important; }
