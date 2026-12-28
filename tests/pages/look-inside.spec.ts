@@ -136,6 +136,61 @@ test('works from the keyboard', async ({ page, isMobile }) => {
   }
 });
 
+test.describe('closing', () => {
+  /** Where on the face the picture is whole: the share of all of it, and at one place */
+  const whole = (page: Page, x: number, y: number) =>
+    page.evaluate(([x, y]) => {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-liquid]')!;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      let count = 0;
+      for (let at = 3; at < data.length; at += 4) if (data[at] === 255) count++;
+      return { share: count / (canvas.width * canvas.height), there: data[(Math.round(canvas.height * y!) * canvas.width + Math.round(canvas.width * x!)) * 4 + 3] };
+    }, [x, y]);
+  /** Runs the page's clock until it's open. Firefox gets the picture ready in its own time, whatever the clock says. */
+  const runUntilOpen = (page: Page) =>
+    expect.poll(async () => {
+      await page.clock.runFor(100);
+      return slab(page).getAttribute('data-inside');
+    }, { intervals: [50] }).toBe('open');
+
+  test('starts at once and runs back to the bottom, where the button opened it', async ({ page }) => {
+    await page.clock.install();
+    await open(page);
+    await page.clock.pauseAt(Date.now() + 5_000);
+    const press = () => button(page).evaluate((el: HTMLElement) => el.click());
+    await press();
+    await runUntilOpen(page);
+    await press();
+    await page.clock.runFor(34);
+    await expect(slab(page)).toHaveAttribute('data-inside', 'parting');
+    const first = await whole(page, 0.5, 0.94);
+    expect(first.share).toBeGreaterThan(0);
+    expect(first.share).toBeLessThan(0.2);
+    expect(first.there).toBe(0);
+    await page.clock.runFor(250);
+    const later = await whole(page, 0.5, 0.94);
+    expect(later.share).toBeGreaterThan(0.6);
+    expect(later.there).toBe(0);
+    await page.clock.runFor(350);
+    await expectClosed(page);
+  });
+
+  test('runs back to under the finger that held it open', async ({ page }) => {
+    await page.clock.install();
+    await open(page);
+    await page.clock.pauseAt(Date.now() + 5_000);
+    await point(page, 'pointerdown', { x: 0.8, y: 0.3 });
+    await runUntilOpen(page);
+    await point(page, 'pointerup', { x: 0.8, y: 0.3 });
+    await page.clock.runFor(300);
+    const { share, there } = await whole(page, 0.8, 0.3);
+    expect(share).toBeGreaterThan(0.6);
+    expect(there).toBe(0);
+    await page.clock.runFor(350);
+    await expectClosed(page);
+  });
+});
+
 test.describe('it ends where it should even if animation stalls', () => {
   test('with the button', async ({ page }) => {
     await open(page);

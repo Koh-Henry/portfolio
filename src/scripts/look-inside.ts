@@ -3,7 +3,7 @@ import type { Stage } from './stage';
 
 type Spot = [x: number, y: number];
 
-/** Opening and closing take about half a second and eight tenths. By now they're over, whether or not the browser drew them. */
+/** Opening and closing take about half a second each, and the cursor's trail heals in eight tenths. By now it's all over, whether or not the browser drew it. */
 const longest = 1_000;
 /** A press this long looks inside. If the finger has moved farther than this meanwhile, in pixels, it's a swipe. */
 const [hold, swipe] = [160, 8];
@@ -45,7 +45,8 @@ export function mountLookInside(slab: HTMLElement, stage: Stage): void {
     clearTimeout(timer);
     frame = 0;
     settle(liquid);
-    skin.clear();
+    // Open, it stays ready for closing
+    if (!liquid.opened) skin.clear();
     slab.dataset.inside = liquid.opened ? 'open' : 'closed';
   };
 
@@ -66,13 +67,18 @@ export function mountLookInside(slab: HTMLElement, stage: Stage): void {
 
   const move = (now: number) => {
     frame = 0;
-    const state = flow(liquid, (now - last) / 1000, now);
+    // There's no room for it if the slab has just left the page
+    if (!skin.fit(picture())) return finish();
+    // Until the picture is ready the slab stays as it is, and the liquid waits
+    const isReady = skin.isReady();
+    const state = flow(liquid, isReady ? (now - last) / 1000 : 0, now);
     last = now;
     const isMoving = follow(now) || state === 'moving';
-    // There's no room for it if the slab has just left the page
-    if (!isMoving || !skin.fit(picture())) return finish();
-    // Until there's something on the canvas, the slab stays as it is
-    if (skin.draw(liquid)) slab.dataset.inside = 'parting';
+    if (!isMoving) return finish();
+    if (isReady) {
+      skin.draw(liquid);
+      slab.dataset.inside = 'parting';
+    }
     frame = requestAnimationFrame(move);
   };
 
@@ -258,9 +264,10 @@ function mountSkin(canvas: HTMLCanvasElement) {
         .then(take, () => take(picture));
       return true;
     },
-    /** Says whether it could. In Firefox the picture takes a moment. */
-    draw(liquid: Liquid): boolean {
-      if (!source) return false;
+    /** In Firefox the picture takes a moment */
+    isReady: () => source !== null,
+    draw(liquid: Liquid): void {
+      if (!source) return;
       for (let row = 0, at = 3; row < ROWS; row++) for (let col = 0; col < COLS; col++, at += 4) pixels.data[at] = hole(liquid, col, row) * 255;
       holes.putImageData(pixels, 0, 0);
       front.globalCompositeOperation = 'source-over';
@@ -268,7 +275,6 @@ function mountSkin(canvas: HTMLCanvasElement) {
       front.drawImage(source, ...place);
       front.globalCompositeOperation = 'destination-out';
       front.drawImage(mask, 0, 0, canvas.width, canvas.height);
-      return true;
     },
     clear() {
       layout = '';
