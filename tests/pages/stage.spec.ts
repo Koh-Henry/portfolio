@@ -1358,6 +1358,48 @@ test.describe("a late font doesn't break the fit", () => {
       for (const span of await page.locator('.stage h2 span').all()) expect(await span.evaluate((el: HTMLElement) => el.style.fontSize)).toBe('');
     });
 
+  for (const [width, height] of [[1366, 650], [360, 740], [768, 1024], [1920, 1080]] as const)
+    test(`and no name is cut or short while it arrives at ${width} × ${height}`, async ({ page }) => {
+      let arrive = () => {};
+      const isHere = new Promise<void>((done) => (arrive = done));
+      await page.route('**/*.woff2', async (route) => {
+        await isHere;
+        await route.continue();
+      });
+      await page.setViewportSize({ width, height });
+      await page.goto('/creative/#login-system', { waitUntil: 'commit' });
+      await page.waitForFunction(() => document.querySelector('.pips [aria-current]'));
+      // Every size the names have from here on, both when a frame is about to be drawn and right after it
+      await page.evaluate(() => {
+        const seen = { looks: 0, wrong: [] as string[] };
+        const look = () => {
+          seen.looks++;
+          for (const span of document.querySelectorAll<HTMLElement>('.stage h2 span')) {
+            const line = span.parentElement!;
+            const room = line.clientWidth - 2 * parseFloat(getComputedStyle(line).paddingLeft);
+            const { width } = span.getBoundingClientRect();
+            const isLargest = parseFloat(getComputedStyle(span).fontSize) > innerHeight * 0.3 - 1;
+            if (width > room * 1.02 || (width < room * 0.98 && !isLargest)) seen.wrong.push(`${span.textContent}: ${width} of ${room}`);
+          }
+        };
+        const watch = () => {
+          look();
+          setTimeout(look);
+          requestAnimationFrame(watch);
+        };
+        requestAnimationFrame(watch);
+        Object.assign(window, { seen });
+      });
+      const seen = () => page.evaluate(() => (window as unknown as { seen: { looks: number; wrong: string[] } }).seen);
+      await expect.poll(async () => (await seen()).looks).toBeGreaterThan(2);
+      arrive();
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      const { looks } = await seen();
+      await expect.poll(async () => (await seen()).looks).toBeGreaterThan(looks + 4);
+      expect((await seen()).wrong).toEqual([]);
+      expect(await page.evaluate(() => [...document.fonts].some(({ status }) => status === 'loaded'))).toBe(true);
+    });
+
   for (const [width, height] of [[341, 162], [274, 720]] as const)
     test(`a link still lands where it leads at ${width} × ${height}, where the projects come apart`, async ({ page }) => {
       await page.setViewportSize({ width, height });

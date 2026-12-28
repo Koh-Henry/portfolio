@@ -9,6 +9,7 @@ import {
 import { resting, spring, type Spring } from '../lib/spring';
 import { createDust } from './dust';
 import { giveFocus } from './focus';
+import { fitToFont } from './late-font';
 
 // After a pause, dust and water carry on from where they were and don't leap
 const longestFrame = 0.032;
@@ -380,8 +381,7 @@ export function mountHenry(section: HTMLElement): void {
   });
   watcher.observe(section);
   watcher.observe(foot);
-  document.fonts.ready.then(layout);
-  layout();
+  fitToFont([title], layout);
 }
 
 const countHits = ({ hits }: { hits: number }) => `${hits} ${hits === 1 ? 'hit' : 'hits'}`;

@@ -1286,6 +1286,67 @@ test.describe('when the font is late', () => {
     });
   }
 
+  for (const [width, height] of [[1366, 650], [360, 740], [768, 1024], [1920, 1080]] as const)
+    test(`the name keeps to its margins as the font arrives at ${width} × ${height}`, async ({ page }) => {
+      let arrive = () => {};
+      const held = new Promise<void>((done) => (arrive = done));
+      await page.route('**/*.woff2', async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.setViewportSize({ width, height });
+      await page.goto('/creative/', { waitUntil: 'commit' });
+      // The script has fitted the name to its line in the stand-in font
+      await page.waitForFunction(() => document.querySelector('.pips [aria-current]'));
+      // Every size the name has from here on, both when a frame is about to be drawn and right after it
+      await page.evaluate(() => {
+        const [first, last, title] = ['#henry b', '[data-dot]', '#henry .title'].map((selector) => document.querySelector(selector)!);
+        const seen: { left: number; right: number; font: string }[] = [];
+        const look = () => {
+          const [{ left }, { right }] = [first!.getBoundingClientRect(), last!.getBoundingClientRect()];
+          seen.push({ left, right, font: getComputedStyle(title!).fontFamily });
+        };
+        const watch = () => {
+          look();
+          setTimeout(look);
+          requestAnimationFrame(watch);
+        };
+        requestAnimationFrame(watch);
+        Object.assign(window, { seen });
+      });
+      type Seen = { left: number; right: number; font: string }[];
+      const seen = () => page.evaluate(() => (window as unknown as { seen: Seen }).seen);
+      await expect.poll(async () => (await seen()).length).toBeGreaterThan(2);
+      arrive();
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      const count = (await seen()).length;
+      await expect.poll(async () => (await seen()).length).toBeGreaterThan(count + 4);
+
+      const gutter = await page.locator('.foot').evaluate((foot) => parseFloat(getComputedStyle(foot).paddingLeft));
+      const all = await seen();
+      const wrong = all.filter(({ left, right }) => Math.abs(left - gutter) > 2 || Math.abs(right - (width - gutter)) > 2);
+      expect(wrong.map(({ left, right }) => `${left} to ${right}`)).toEqual([]);
+      // It does end up in the page's own font, like the words around it
+      expect(all.at(-1)!.font).toBe(await page.evaluate(() => getComputedStyle(document.body).fontFamily));
+      expect(await page.evaluate(() => [...document.fonts].some(({ status }) => status === 'loaded'))).toBe(true);
+    });
+
+  test("fits in the stand-in font when Anybody can't be had", async ({ page }) => {
+    await page.route('**/*.woff2', (route) => route.abort());
+    // Where the width is what limits the name, in any font
+    for (const [width, height] of [[1366, 650], [360, 740], [320, 568]] as const) {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      expect(await page.evaluate(() => [...document.fonts].some(({ status }) => status === 'error'))).toBe(true);
+      await expectTidy(page, '#henry b, [data-dot], [data-line], [data-go]', 8, `${width} × ${height}`);
+      const [first] = await boxes(page, '#henry b');
+      const [last] = await boxes(page, '[data-dot]');
+      const gutter = await page.locator('.foot').evaluate((foot) => parseFloat(getComputedStyle(foot).paddingLeft));
+      expect(Math.abs(first!.left - gutter), `${width} × ${height}`).toBeLessThan(2);
+      expect(Math.abs(last!.right - (width - gutter)), `${width} × ${height}`).toBeLessThan(2);
+    }
+  });
+
   test('no frame shows a cut name on the smallest phone', async ({ page }) => {
     await page.route('**/*.woff2', async (route) => {
       await new Promise((done) => setTimeout(done, 1_000));

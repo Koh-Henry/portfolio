@@ -2,6 +2,7 @@ import { fitLine } from '../lib/fit-line';
 import { placeAt, positionOf } from '../lib/place';
 import { turn } from '../lib/slab';
 import { onFocusMoved } from './focus';
+import { fitToFont } from './late-font';
 
 export type Stage = {
   /** The project on screen, counted from 0 */
@@ -165,9 +166,8 @@ export function mountStage(section: HTMLElement): Stage {
   for (const query of [calm, paper]) query.addEventListener('change', update);
   // The event can come before the last change of size
   new ResizeObserver(update).observe(document.body);
-  document.fonts.ready.then(fit);
   dots[current]!.setAttribute('aria-current', 'true');
-  fit();
+  fitToFont(names, fit);
 
   return { current: () => current, seek, onChange: (fn) => void listeners.push(fn) };
 }

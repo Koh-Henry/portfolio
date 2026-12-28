@@ -165,8 +165,6 @@ test.describe('nothing shifts', () => {
   for (const path of ['/', '/creative/', '/projects/precision-arena/'])
     for (const { when, font, pictures } of load)
       test(`${path} ${when}`, async ({ page }) => {
-        // A known fault. The creative page shows a stand-in font until its own arrives, and then its words change size.
-        test.fail(font && path === '/creative/', 'the creative page moves when its font is late');
         let arrive = () => {};
         const held = new Promise<void>((done) => (arrive = done));
         if (font)
