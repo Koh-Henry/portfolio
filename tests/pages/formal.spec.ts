@@ -175,7 +175,8 @@ test.describe('the bar', () => {
       isMobile
         ? page.evaluate((top) => scrollBy({ top, behavior: 'instant' }), distance)
         : page.mouse.wheel(0, distance);
-    const place = () => page.evaluate(() => scrollY);
+    // The page hears of its scrolling once a frame. Read in a frame, it has heard of this move, and the next can't cancel it out.
+    const place = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => done(scrollY))));
     const projects = page.getByRole('link', { name: 'Projects' });
     await page.goto('/');
     await projects.click();
