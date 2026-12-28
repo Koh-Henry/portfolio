@@ -18,6 +18,8 @@ function layOut(from: number, to: number, size: number, density: number) {
 /** Draws a picture just as the page shows it, with the liquid's holes in it */
 export function mountLiquidPicture(canvas: HTMLCanvasElement) {
   const front = canvas.getContext('2d')!;
+  // Firefox doesn't have it. Asked later it would say it does, because setting it below adds it.
+  const isSmooth = 'imageSmoothingQuality' in front;
   const mask = document.createElement('canvas');
   [mask.width, mask.height] = [COLS, ROWS];
   const holes = mask.getContext('2d')!;
@@ -55,7 +57,7 @@ export function mountLiquidPicture(canvas: HTMLCanvasElement) {
       };
       const [resizeWidth, resizeHeight] = [place[2], place[3]];
       // Firefox makes a picture smaller with more care on a page than on a canvas, but as a bitmap it comes out the same
-      if ('imageSmoothingQuality' in front) take(picture);
+      if (isSmooth) take(picture);
       else createImageBitmap(picture)
         .then((whole) => (whole.width > resizeWidth ? createImageBitmap(whole, { resizeWidth, resizeHeight, resizeQuality: 'high' }) : whole))
         .then(take, () => take(picture));

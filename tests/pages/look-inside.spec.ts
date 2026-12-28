@@ -1022,22 +1022,25 @@ test.describe('the picture', () => {
         await page.clock.runFor(100);
         const before = await pixels();
         const { x, y, width, height } = (await slab(page).boundingBox())!;
-        // A hole in the corner. All the rest has to stay as it was.
-        await page.mouse.move(x + 3, y + 3);
-        await runTo(page, 'parting');
-        const during = await pixels();
-        const { info } = before;
-        let changed = 0;
-        for (let at = 0; at < before.data.length; at += 3) {
-          const [col, row] = [((at / 3) % info.width) / scale, Math.floor(at / 3 / info.width) / scale];
-          if (col > x - 1 && col < x + width * 0.35 && row > y - 1 && row < y + height * 0.45) continue;
-          if ([0, 1, 2].some((part) => Math.abs(before.data[at + part]! - during.data[at + part]!) > 8)) changed++;
+        for (const time of ['the first time', 'the second time']) {
+          // A hole in the corner. All the rest has to stay as it was.
+          await page.mouse.move(x + 3, y + 3);
+          await runTo(page, 'parting');
+          const during = await pixels();
+          const { info } = before;
+          let changed = 0;
+          for (let at = 0; at < before.data.length; at += 3) {
+            const [col, row] = [((at / 3) % info.width) / scale, Math.floor(at / 3 / info.width) / scale];
+            if (col > x - 1 && col < x + width * 0.35 && row > y - 1 && row < y + height * 0.45) continue;
+            if ([0, 1, 2].some((part) => Math.abs(before.data[at + part]! - during.data[at + part]!) > 8)) changed++;
+          }
+          // Chromium rounds a few colors differently
+          expect(changed, `project ${index}, ${time}`).toBeLessThan(80);
+          await page.clock.runFor(2_000);
+          await expectClosed(page);
+          expect((await pixels()).data.equals(before.data), `project ${index}, ${time}: back as it was`).toBe(true);
+          await page.mouse.move(2, 200);
         }
-        // Chromium rounds a few colors differently
-        expect(changed, `project ${index}`).toBeLessThan(80);
-        await page.clock.runFor(2_000);
-        await expectClosed(page);
-        expect((await pixels()).data.equals(before.data), `project ${index}: back as it was`).toBe(true);
         await page.clock.resume();
       }
       await page.close();
