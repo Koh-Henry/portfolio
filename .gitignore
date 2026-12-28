@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.astro/
+.lighthouseci/
+.vercel/
+playwright-report/
+test-results/
+docs/
+*.pdf
+!public/resume.pdf
