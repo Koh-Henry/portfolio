@@ -1,6 +1,7 @@
 import { fitLine } from '../lib/fit-line';
 import { placeAt, positionOf } from '../lib/place';
 import { turn } from '../lib/slab';
+import { onFocusMoved } from './focus';
 
 export type Stage = {
   /** The project on screen, counted from 0 */
@@ -118,20 +119,20 @@ export function mountStage(section: HTMLElement): Stage {
   };
 
   // While the focus is in the stage, the stylesheet lets it into every project's buttons. The project comes with it, at once.
-  section.addEventListener('focusin', ({ target }) => {
-    const index = articles.findIndex((article) => article.contains(target as Node));
+  onFocusMoved(section, (target) => {
+    const index = articles.findIndex((article) => article.contains(target));
     // Measured again, because the browser may have scrolled to the button already
     const now = measure();
     if (index < 0 || !now.isPinned) return;
     const { index: shown, degrees } = turnAt(now);
     const isWhole = shown === index && !degrees && now.start <= scrollY && now.end >= scrollY + innerHeight;
     // A press of the mouse mustn't move the button it's on
-    if (index !== current || (!isWhole && (target as Element).matches(':focus-visible'))) seek(index, true);
+    if (index !== current || (!isWhole && target.matches(':focus-visible'))) seek(index, true);
     else update();
   });
   // Firefox is content when any part of a button is in the window, even if the rest is under the bar
-  document.querySelector('main')!.addEventListener('focusin', ({ target }) => {
-    if ((target as Element).matches(':focus-visible')) (target as Element).scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  onFocusMoved(document.querySelector('main')!, (target) => {
+    if (target.matches(':focus-visible')) target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   });
   dots.forEach((dot, index) =>
     dot.addEventListener('click', (event) => {

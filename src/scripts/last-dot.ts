@@ -1,3 +1,5 @@
+import { onFocusMoved } from './focus';
+
 // The circle's radius at rest and full grown, in hundredths of the screen's longer side
 const [small, full] = [4, 125];
 /** How much of the scroll that holds it in place it takes to grow. Then it stays full for a moment. */
@@ -41,7 +43,7 @@ export function mountLastDot(section: HTMLElement): void {
   };
 
   // Its links can be reached with Tab before the circle has grown over them
-  section.addEventListener('focusin', () => {
+  onFocusMoved(section, () => {
     if (page.classList.contains('small')) section.scrollIntoView({ block: 'end', behavior: 'instant' });
   });
   addEventListener('scroll', grow, { passive: true });

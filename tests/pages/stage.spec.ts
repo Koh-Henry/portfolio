@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { contrast } from '../../src/lib/contrast';
 import { turn } from '../../src/lib/slab';
+import { openRealTabs } from './real-tabs';
 
 /** The brief's six, and the most of the width the slab may take on each */
 const screens = [[1366, 650, 0.62], [1920, 1080, 0.62], [1024, 640, 0.62], [360, 740, 0.88], [320, 568, 0.88], [740, 360, 0.42]] as const;
@@ -443,6 +444,104 @@ test.describe('with the keyboard', () => {
     const { problems, frames } = await stopWatching(page);
     expect(problems).toEqual([]);
     expect(frames).toBeGreaterThan(20);
+  });
+});
+
+test.describe('coming back to the window', () => {
+  /** What still has the focus when the visitor has scrolled on to the jobs, in the order Tab reaches them */
+  const spots = [
+    { name: "HENRY's target", focus: '[data-dot]' },
+    { name: "a project's button", focus: '.stage article:last-of-type a' },
+    { name: 'a side dot', focus: '.pips a:nth-child(2)' },
+    { name: 'a link in the closing', focus: '.last a:last-child' },
+  ];
+  // Both run in the page
+  const scrollOn = () => scrollTo({ top: document.querySelector('#work')!.getBoundingClientRect().top + scrollY + 40, behavior: 'instant' });
+  const lookAt = (focus: string) => {
+    const el = document.querySelector(focus)!;
+    const { top, bottom } = el.getBoundingClientRect();
+    return { isFocused: document.activeElement === el, isMarked: el.matches(':focus-visible'), scrollY, isInView: top > document.querySelector<HTMLElement>('.bar')!.offsetHeight && bottom <= innerHeight + 1 };
+  };
+
+  test('leaves the page where it is, with a real change of tab', async ({ page, browserName, baseURL }) => {
+    test.skip(browserName !== 'chromium', "no other browser lets a test take the focus away, so there it's imitated below");
+    const tab = await openRealTabs(`${baseURL}/creative/`, page.viewportSize()!);
+    try {
+      for (const { name, focus } of spots) {
+        for (let presses = 0; presses < 30 && !(await tab.evaluate(lookAt, focus)).isFocused; presses++) await tab.pressTab();
+        await tab.evaluate(scrollOn);
+        await tab.twoFrames();
+        const before = await tab.evaluate(lookAt, focus);
+        expect(before, name).toMatchObject({ isFocused: true, isMarked: true, isInView: false });
+        await tab.leaveAndReturn();
+        expect.soft(await tab.evaluate(lookAt, focus), name).toEqual(before);
+        // From there, Tab brings what it reaches into view again
+        await tab.pressTab({ shift: true });
+        await tab.pressTab();
+        expect(await tab.evaluate(lookAt, focus), name).toMatchObject({ isFocused: true, isInView: true });
+      }
+    } finally {
+      await tab.close();
+    }
+  });
+
+  /** The same events in the same order as from a real one: the window is the last to lose the focus, and the first to get it */
+  const send = (page: Page, change: 'leave' | 'return') =>
+    page.evaluate((change) => {
+      const had = document.activeElement!;
+      const events = [[had, 'blur'], [had, 'focusout'], [window, 'blur'], [window, 'focus'], [had, 'focus'], [had, 'focusin']] as const;
+      for (const [to, type] of change === 'leave' ? events.slice(0, 3) : events.slice(3))
+        if (to !== document.body) to.dispatchEvent(new FocusEvent(type, { bubbles: type.length > 5 }));
+    }, change);
+  const leaveAndReturn = async (page: Page) => {
+    await send(page, 'leave');
+    await send(page, 'return');
+    await twoFrames(page);
+  };
+
+  test('leaves the page where it is, with the same events', async ({ page }) => {
+    await open(page);
+    for (const { name, focus } of spots) {
+      await page.keyboard.press('Tab');
+      // A project's buttons can only be reached from inside the scene
+      if (focus.includes('article')) await dots(page).first().focus();
+      await page.locator(focus).focus();
+      await page.evaluate(scrollOn);
+      await twoFrames(page);
+      const before = await page.evaluate(lookAt, focus);
+      expect(before, name).toMatchObject({ isFocused: true, isMarked: true, isInView: false });
+      await leaveAndReturn(page);
+      expect.soft(await page.evaluate(lookAt, focus), name).toEqual(before);
+    }
+  });
+
+  test('a screen reader moves the focus without a key, and what it reaches comes on screen', async ({ page }) => {
+    await open(page);
+    const projects = await projectsOn(page);
+    await dots(page).first().focus();
+    await leaveAndReturn(page);
+    for (const index of [projects.length - 1, 0, 1]) {
+      await article(page, projects[index]!.id).getByRole('link').focus();
+      await expectShows(page, projects[index]!);
+      await expect(article(page, projects[index]!.id).getByRole('link')).toBeInViewport({ ratio: 1 });
+      await leaveAndReturn(page);
+    }
+    // The wheel works on a window without the focus too, and there it can take the button away
+    const button = article(page, projects[1]!.id).getByRole('link');
+    await send(page, 'leave');
+    await goTo(page, 3);
+    await expectShows(page, projects[3]!);
+    await send(page, 'return');
+    await goTo(page, 1.4);
+    expect((await look(page)).place).toBeCloseTo(1.4, 2);
+    await button.focus();
+    await expectShows(page, projects[1]!);
+    expect((await look(page)).place).toBeCloseTo(1, 2);
+
+    // The closing's words show only once the circle has grown over them
+    await page.locator('.last a').first().focus();
+    await expect(page.locator('.words')).toHaveCSS('opacity', '1');
+    await expect(page.locator('.last a').first()).toBeInViewport({ ratio: 1 });
   });
 });
 

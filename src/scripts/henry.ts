@@ -8,6 +8,7 @@ import {
 } from '../lib/letters';
 import { resting, spring, type Spring } from '../lib/spring';
 import { createDust } from './dust';
+import { giveFocus } from './focus';
 
 // After a pause, dust and water carry on from where they were and don't leap
 const longestFrame = 0.032;
@@ -288,7 +289,7 @@ export function mountHenry(section: HTMLElement): void {
     glass.pour(percent ?? 0);
     if (calm.matches) glass.settle();
     // The dot is gone, so the keyboard needs somewhere to be
-    if (isByKeyboard) play.focus({ preventScroll: true });
+    if (isByKeyboard) giveFocus(play);
     wake();
   };
 
@@ -333,7 +334,7 @@ export function mountHenry(section: HTMLElement): void {
   });
   play.addEventListener('click', ({ detail }) => {
     begin();
-    if (detail === 0 && state.phase === 'playing') dot.focus({ preventScroll: true });
+    if (detail === 0 && state.phase === 'playing') giveFocus(dot);
   });
   find('[data-result] a').addEventListener('click', (event) => {
     if (isTooSoon(performance.now())) event.preventDefault();

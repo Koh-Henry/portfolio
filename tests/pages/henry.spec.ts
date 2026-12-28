@@ -548,6 +548,28 @@ test.describe('the round', () => {
     await expect(hero(page).getByText('1 hit, 100%', { exact: true })).toBeVisible();
   });
 
+  // Here the first screen is taller than the window, so Play can be below it
+  for (const [width, height, text] of [[360, 740, '200%'], [320, 320, '100%']] as const)
+    test(`a round by keyboard ends without moving the page, at ${width} × ${height} with text at ${text}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openWithClock(page);
+      await page.addStyleTag({ content: `html { font-size: ${text}; }` });
+      await page.evaluate(() => dispatchEvent(new Event('resize')));
+      await page.keyboard.press('Tab');
+      await play(page).focus();
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await expectPhase(page, 'playing');
+      await page.clock.runFor(15_000);
+      await expectPhase(page, 'over');
+      await page.clock.runFor(3_000);
+      await expect(page.getByRole('button', { name: 'Play again' })).toBeFocused();
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      const [glass, bar] = [(await page.locator('.glass').boundingBox())!, (await page.getByRole('banner').boundingBox())!];
+      expect(glass.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+    });
+
   test('holding Enter is one hit', async ({ page }) => {
     await openWithClock(page);
     await dot(page).click();
