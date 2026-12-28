@@ -23,6 +23,8 @@ export default defineConfig({
   site: process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:4321',
   trailingSlash: 'always',
   compressHTML: true, // Astro 7's default removes spaces between inline elements
+  // Formal pages wait for no script file, and the diagram's script is just over the usual 4 KB
+  vite: { build: { assetsInlineLimit: (file, content) => (file.endsWith('.js') ? content.length < 8192 : undefined) } },
   markdown: { processor: satteri({ hastPlugins: [framePictures], features: { smartPunctuation: false } }) },
   fonts: [
     local('EB Garamond', '--font-formal', '@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2', '400 800', 'serif'),

@@ -1,0 +1,94 @@
+---
+import { initialState, view } from '../lib/diagram';
+import type { Diagram } from '../lib/schema';
+
+interface Props {
+  diagram: Diagram;
+}
+
+const { diagram } = Astro.props;
+const { layers, steps, intro } = diagram;
+const start = initialState(diagram);
+const { title, text } = view(diagram, start);
+
+const parts = layers.flatMap((layer) => layer.parts);
+const everythingItSays = [...parts.map((part) => ({ title: part.label, text: part.text })), ...steps];
+const data = JSON.stringify(diagram).replaceAll('<', '\\u003c');
+---
+
+<section id="architecture">
+  <h2>Architecture</h2>
+  {/* The last line says to select a part, which needs the script */}
+  {intro.map((line, index) => <p class:list={{ 'needs-js': index === intro.length - 1 }}>{line}</p>)}
+
+  <div class="arch needs-js">
+    <div class="layers">
+      {
+        layers.map((layer, index) => (
+          <div class="layer" role="group" aria-labelledby={`layer-${index}`}>
+            <h3 id={`layer-${index}`}>{layer.name}</h3>
+            <div class:list={['parts', { square: layer.parts.length === 4 }]}>
+              {layer.parts.map(({ id, label }) => (
+                <div class="part" data-part={id}>
+                  <button type="button" aria-pressed={id === start.part ? 'true' : 'false'}>{label}</button>
+                  {id === start.part && <span class="you" aria-hidden="true" />}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))
+      }
+    </div>
+    <div class="panel">
+      {/* An unseen copy, as tall as the longest explanation makes it. It keeps the space, so the page below never moves. */}
+      <div class="sheet room">
+        <div class="says">{everythingItSays.map((words) => <i data-title={words.title} data-text={words.text} />)}</div>
+        <div class="run"></div>
+      </div>
+      <div class="sheet">
+        <div class="says" aria-live="polite" aria-atomic="true">
+          <div>
+            <p class="sr"></p>
+            <h3>{title}</h3>
+            <p class="text">{text}</p>
+          </div>
+        </div>
+        <div class="run">
+          <div class="meter">
+            <span class="progress" role="progressbar" aria-valuemin="0" aria-valuemax={steps.length} hidden></span>
+            <button type="button" class="follow">{diagram.follow}</button>
+          </div>
+          <button type="button" class="step-back" hidden>Stop</button>
+          <button type="button" class="step-on" hidden>Next</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="every">
+      {
+        layers.map((layer) => (
+          <>
+            <h3>{layer.name}</h3>
+            <dl>
+              {layer.parts.map((part) => (
+                <div>
+                  <dt>{part.label}</dt>
+                  <dd>{part.text}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        ))
+      }
+    </div>
+  </noscript>
+  <script is:inline type="application/json" data-diagram-data set:html={data} />
+</section>
+
+<script>
+  import { mountDiagram } from '../scripts/arch-diagram';
+
+  mountDiagram(document.querySelector<HTMLElement>('#architecture')!);
+</script>

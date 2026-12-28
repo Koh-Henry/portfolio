@@ -1,6 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import { getCollection, render, type CollectionEntry } from 'astro:content';
+import Architecture from '../../components/Architecture.astro';
 import Bar from '../../components/Bar.astro';
 import Contents from '../../components/Contents.astro';
 import Page from '../../layouts/Page.astro';
@@ -70,10 +71,7 @@ const nextName = splitName(next.data.title);
             />
           </div>
         ) : (
-          <section id="architecture">
-            <h2>Architecture</h2>
-            {diagram.intro.map((line) => <p>{line}</p>)}
-          </section>
+          <Architecture diagram={diagram} />
         )
       }
     </div>
@@ -88,14 +86,7 @@ const nextName = splitName(next.data.title);
           <h2>Overview</h2>
           {project.overview.map((line) => <p>{line}</p>)}
         </section>
-        {
-          hero && (
-            <section id="architecture">
-              <h2>Architecture</h2>
-              {diagram.intro.map((line) => <p>{line}</p>)}
-            </section>
-          )
-        }
+        {hero && <Architecture diagram={diagram} />}
         <Content />
       </div>
       <Contents links={sectionLinks(project, headings)} />

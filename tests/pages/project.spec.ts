@@ -90,10 +90,12 @@ for (const [id, { title, facts, next, sections, ground }] of all) {
         await page.setViewportSize({ width, height });
         const found = await page.evaluate(() => {
           const holders = [...document.querySelectorAll('.band, .facts, .words, .next')];
-          // Words and pictures that reach past the block holding them
+          // Words and pictures that reach past the block holding them. The diagram's dot is neither, and sits on a corner.
           const spills = holders.flatMap((holder) => {
             const edge = holder.getBoundingClientRect();
-            return [...holder.querySelectorAll('h1, h2, p, dd, img, td, th, span')].flatMap((part) => {
+            return [...holder.querySelectorAll('h1, h2, h3, p, dd, img, td, th, button, span:not(.you)')].flatMap((part) => {
+              const isDrawn = part.getClientRects().length > 0;
+              if (!isDrawn) return [];
               const range = document.createRange();
               range.selectNodeContents(part);
               const box = (part.childNodes.length ? range : part).getBoundingClientRect();
