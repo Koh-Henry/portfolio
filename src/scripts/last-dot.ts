@@ -1,7 +1,7 @@
 // The circle's radius at rest and full grown, in hundredths of the screen's longer side
 const [small, full] = [4, 125];
-/** How many screens of scrolling it takes to grow */
-const growth = 0.75;
+/** How much of the scroll that holds it in place it takes to grow. Then it stays full for a moment. */
+const growth = 5 / 6;
 /** How much of the circle must show around the words, in pixels */
 const room = 16;
 
@@ -19,7 +19,9 @@ export function mountLastDot(section: HTMLElement): void {
   };
 
   const grow = () => {
-    const grown = Math.min(1, Math.max(0, -section.getBoundingClientRect().top / (innerHeight * growth)));
+    // Measured, because it's not held at all in a small window, on paper, or by a browser that doesn't know dvh
+    const held = section.offsetHeight - page.offsetHeight;
+    const grown = held > 0 ? Math.min(1, Math.max(0, -section.getBoundingClientRect().top / (held * growth))) : 1;
     const radius = small + (full - small) * grown ** 3;
     const isWhole = calm.matches || grown === 1;
     if (isWhole) page.style.removeProperty('--r');

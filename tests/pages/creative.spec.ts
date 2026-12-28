@@ -41,6 +41,13 @@ async function open(page: Page, path = '/creative/') {
   await page.evaluate(() => document.fonts.ready);
 }
 
+/** Serves the page as a browser that doesn't know the unit dvh would read it */
+const withoutDvh = (page: Page) =>
+  page.route('**/creative/', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replaceAll('dvh', 'nonsense') });
+  });
+
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
@@ -268,6 +275,190 @@ test.describe('the stage', () => {
   });
 });
 
+test.describe('in a window too small to hold a project', () => {
+  for (const [width, height] of [[341, 162], [273, 130], [274, 720], [320, 256], [455, 217], [568, 232], [640, 300]] as const) {
+    test(`the projects follow each other, at ${width} × ${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      await expect(page.locator('article h2')).toHaveText(projects.map(({ title }) => title));
+      await expect(page.locator('.slab, .pips, .cap [data-look]').filter({ visible: true })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      for (const { id, title, line, ground, ink } of projects) {
+        await expect(article(page, id)).toHaveCSS('background-color', rgb(ground));
+        await expect(article(page, id)).toHaveCSS('color', rgb(ink));
+        await expectApart(page, `[data-project="${id}"] :is(h2 span, .cap p, .cap a), .bar`);
+        for (const piece of [page.getByRole('heading', { name: title }).locator('span'), article(page, id).getByText(line), article(page, id).getByRole('link')]) {
+          await piece.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+          await expect(piece).toBeInViewport({ ratio: 0.99 });
+        }
+      }
+    });
+  }
+
+  test('the words and Play stay clear of HENRY', async ({ page }) => {
+    for (const [width, height] of [[341, 162], [273, 130], [320, 256], [455, 217], [480, 322], [490, 250], [568, 232], [640, 300], [274, 720]] as const) {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      await expectApart(page, '.bar nav a, .switch, #henry b, [data-dot], [data-line], [data-go]');
+      const { height: hero } = (await page.locator('#henry').boundingBox())!;
+      for (const box of await boxes(page, '#henry b, [data-dot], [data-line], [data-go]')) {
+        const isIn = box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= hero;
+        expect(isIn, `${box.name} at ${width} × ${height}`).toBe(true);
+      }
+    }
+  });
+
+  test('a link still lands on its project', async ({ page }) => {
+    await page.setViewportSize({ width: 341, height: 162 });
+    for (const { id, title } of projects) {
+      await open(page, `/creative/#${id}`);
+      expect(Math.abs((await article(page, id).boundingBox())!.y), title).toBeLessThan(2);
+    }
+  });
+
+  test('Tab brings each Open link into view', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'for laptops');
+    await page.setViewportSize({ width: 320, height: 256 });
+    await open(page);
+    await page.locator('[data-go]').focus();
+    for (const { title } of projects) {
+      await page.keyboard.press('Tab');
+      const link = page.getByRole('link', { name: `Open ${title}` });
+      await expect(link).toBeFocused();
+      await expect(link).toBeInViewport({ ratio: 1 });
+    }
+  });
+
+  test('one step larger, the stage holds everything', async ({ page }) => {
+    for (const [width, height] of [[320, 320], [320, 720], [480, 322], [568, 320], [1366, 320]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const { id, title } of projects) {
+        await open(page, `/creative/#${id}`);
+        await expect(page.locator('article:visible')).toHaveCount(1);
+        await expectApart(page, '.bar nav a, article h2 span, .cap p, .cap .pill, .pips');
+        const all = await boxes(page, 'article h2 span, .cap p, .cap .pill');
+        expect(all).toHaveLength(4);
+        for (const box of all) {
+          const isIn = box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height;
+          expect(isIn, `${title} at ${width} × ${height}: ${box.name}`).toBe(true);
+        }
+      }
+    }
+  });
+});
+
+test('a browser without dvh shows every project', async ({ page }) => {
+  await withoutDvh(page);
+  await open(page);
+  for (const { id, title, line } of projects) {
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expect(article(page, id).getByText(line)).toBeVisible();
+    await expect(article(page, id).getByRole('link', { name: `Open ${title}` })).toBeVisible();
+  }
+});
+
+test('focus cannot scroll the pinned screen', async ({ page }) => {
+  await open(page);
+  const view = page.locator('.view');
+  await article(page, 'precision-arena').locator('.cap').evaluate((cap) => (cap.style.height = '2000px'));
+  await article(page, 'precision-arena').getByRole('link').focus();
+  expect(await view.evaluate((el) => ((el.scrollTop = 50), el.scrollTop))).toBe(0);
+});
+
+test("a picture that doesn't load leaves words that can be read", async ({ page }) => {
+  await page.route('**/*.webp', (route) => route.abort());
+  for (const { id, ground, ink } of projects) {
+    await open(page, `/creative/#${id}`);
+    await expect(page.locator(`img[data-front="${id}"]`)).toHaveCSS('color', rgb(ground));
+    await expect(page.locator('.face')).toHaveCSS('background-color', rgb(ink));
+  }
+});
+
+test.describe('with larger text', () => {
+  const cases = [
+    { width: 360, height: 740, percent: 200 },
+    { width: 1366, height: 768, percent: 200 },
+    { width: 1366, height: 650, percent: 200 },
+    { width: 768, height: 1024, percent: 200 },
+    { width: 1024, height: 640, percent: 200 },
+    { width: 740, height: 360, percent: 200 },
+    { width: 480, height: 640, percent: 200 },
+    { width: 360, height: 740, percent: 150 },
+    { width: 320, height: 568, percent: 150 },
+  ];
+  for (const isScripted of [true, false])
+    test.describe(isScripted ? 'and JavaScript' : 'and no JavaScript', () => {
+      test.use({ javaScriptEnabled: isScripted });
+
+      for (const { width, height, percent } of cases) {
+        test(`nothing is cut or covered at ${percent}% on ${width} × ${height}`, async ({ page, context, browserName }) => {
+          test.skip(browserName !== 'chromium', 'only Chromium lets a test change the text size setting');
+          const browser = await context.newCDPSession(page);
+          await browser.send('Page.setFontSizes', { fontSizes: { standard: (16 * percent) / 100 } });
+          await page.setViewportSize({ width, height });
+          for (const { id } of isScripted ? projects : [{ id: '' }]) {
+            await open(page, `/creative/#${id}`);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+            const problems = await page.evaluate(() => {
+              const textBox = (el: Element) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return range.getBoundingClientRect();
+              };
+              const words = '.bar a, #henry b, .foot p, .go, article h2 span, .cap p, .cap .pill, .row h3, .row b, .row span, .last h2, .acts a';
+              const shown = [...document.querySelectorAll(`${words}, .track, .dot, .slab`)]
+                .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+                .map((el) => {
+                  const box = el.getBoundingClientRect();
+                  const text = el.matches(words) ? textBox(el) : box;
+                  const name = el.textContent!.trim().slice(0, 24) || el.className;
+                  return { el, name, box, text, left: Math.min(box.left, text.left), right: Math.max(box.right, text.right) };
+                });
+              // The name, one project and the closing at least
+              const found = ['h1 b', 'article h2 span', '.cap p', '.cap a', '.row h3', '.last h2']
+                .filter((selector) => !shown.some(({ el }) => el.matches(selector)))
+                .map((selector) => `${selector} is missing`);
+              const view = document.querySelector('.view')!;
+              const isPinned = getComputedStyle(view).position === 'sticky';
+              const top = view.getBoundingClientRect().top;
+              for (const [index, a] of shown.entries()) {
+                if (a.left < -1 || a.right > innerWidth + 1) found.push(`${a.name} is cut`);
+                if (a.el.matches('.pill, .go') && a.text.width > a.box.width - 16) found.push(`${a.name} doesn't fit its button`);
+                if (isPinned && view.contains(a.el) && (a.box.top < top - 1 || a.box.bottom > top + innerHeight + 1)) found.push(`${a.name} is off the pinned screen`);
+                for (const b of shown.slice(index + 1)) {
+                  if (a.el.contains(b.el) || (a.el.matches('.name b') && b.el.matches('.name b'))) continue;
+                  if (a.right > b.left + 2 && b.right > a.left + 2 && a.box.bottom > b.box.top + 3 && b.box.bottom > a.box.top + 3) found.push(`${a.name} covers ${b.name}`);
+                }
+              }
+              return found;
+            });
+            expect(problems, id).toEqual([]);
+          }
+        });
+      }
+    });
+});
+
+test('on paper, it says everything', async ({ page }) => {
+  await open(page);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('article h2')).toHaveText(projects.map(({ title }) => title));
+  for (const { id, title, line, ground } of projects) {
+    for (const words of [page.getByRole('heading', { name: title }), article(page, id).getByText(line), article(page, id).getByRole('link', { name: `Open ${title}` })])
+      await expect(words).toBeVisible();
+    // Without its ground, a light project's words would be printed on white
+    await expect(article(page, id)).toHaveCSS('background-color', rgb(ground));
+    await expect(article(page, id)).toHaveCSS('print-color-adjust', 'exact');
+  }
+  await expect(page.locator('#work .row')).toHaveCount(jobs.length);
+  await expect(page.locator('.bar')).not.toHaveCSS('position', 'fixed');
+  await expect(page.locator('.pips, .slab, .cap [data-look], [data-hint], [data-go]').filter({ visible: true })).toHaveCount(0);
+  await expect(contact(page).locator('> div')).toHaveCSS('clip-path', 'none');
+  await expect(contact(page).locator('.words')).toHaveCSS('opacity', '1');
+  const { height } = (await contact(page).boundingBox())!;
+  expect(height).toBeCloseTo((await contact(page).locator('> div').boundingBox())!.height, 0);
+});
+
 test.describe('look inside', () => {
   /** The words the drawing shows at this size, whether or not it's open */
   const wordsIn = (page: Page, id: string) =>
@@ -396,6 +587,58 @@ test.describe('the last screen', () => {
       await expectWhole(page);
     });
   }
+
+  /** Scrolls through it as a visitor would, and returns every line and link that never shows in full, clear of the bar */
+  const neverReadable = (page: Page) =>
+    contact(page).evaluate(async (section) => {
+      const words = section.querySelector<HTMLElement>('.words')!;
+      words.style.transition = 'none';
+      const text = section.querySelector('h2')!.firstChild as Text;
+      const pieces = [...text.data.matchAll(/\S+/g)].map((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        return { name: word[0], box: () => range.getBoundingClientRect() };
+      });
+      for (const link of section.querySelectorAll('a')) pieces.push({ name: link.textContent!.trim(), box: () => link.getBoundingClientRect() });
+      const missing = new Set(pieces.map(({ name }) => name));
+      const bar = document.querySelector('.bar')!;
+      const end = document.documentElement.scrollHeight - innerHeight;
+      for (let y = section.getBoundingClientRect().top + scrollY - innerHeight; ; y += 10) {
+        scrollTo(0, y);
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const top = getComputedStyle(bar).position === 'fixed' ? bar.querySelector('a')!.getBoundingClientRect().bottom - 12 : 0;
+        if (getComputedStyle(words).opacity === '1')
+          for (const { name, box } of pieces) if (box().top > top - 6 && box().bottom < innerHeight + 6) missing.delete(name);
+        if (y >= end) return [...missing];
+      }
+    });
+
+  for (const [width, height] of [[341, 162], [320, 180], [273, 130], [455, 217], [1366, 768]] as const) {
+    test(`every word can be scrolled to at ${width} × ${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      expect(await neverReadable(page)).toEqual([]);
+    });
+  }
+
+  for (const [width, height] of [[1366, 768], [360, 740]] as const) {
+    test(`every word can be scrolled to in a browser without dvh, at ${width} × ${height}`, async ({ page }) => {
+      await withoutDvh(page);
+      await page.setViewportSize({ width, height });
+      await open(page);
+      expect(await neverReadable(page)).toEqual([]);
+    });
+  }
+
+  test('in a small window, a link to it lands on its first line', async ({ page }) => {
+    await page.setViewportSize({ width: 341, height: 162 });
+    await open(page, '/creative/#contact');
+    await expect(contact(page).locator('.words')).toHaveCSS('opacity', '1');
+    const { y } = (await contact(page).getByRole('heading').boundingBox())!;
+    expect(y).toBeGreaterThan(0);
+    expect(y).toBeLessThan(100);
+  });
 
   test('a link to it lands on the words', async ({ page }) => {
     await open(page, '/creative/#contact');
