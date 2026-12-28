@@ -10,6 +10,8 @@ type Arrival = {
   pictures: string[];
   /** The project on the stage */
   current?: string;
+  /** Whether the bar's script has placed the mark under the links. It can come later than the page. */
+  isMarkPlaced: boolean;
   y: number;
   /** How the old and the new version of each named part move, or that they don't show. Nothing if there's no such version. */
   parts: Record<string, Part>;
@@ -65,6 +67,7 @@ async function record(page: Page) {
           types: [...(viewTransition?.types ?? [])],
           pictures: pictures.map(({ name }) => name),
           current: document.querySelector<HTMLElement>('.view')?.dataset.current,
+          isMarkPlaced: !!document.querySelector('.glide.on'),
           y: scrollY,
           parts: viewTransition ? Object.fromEntries([...new Set<string>([...before, ...after])].map((name) => [name, partOf(name, before.includes(name), after.includes(name))])) : {},
           circle: { x: middle('x'), y: middle('y') },
@@ -179,13 +182,15 @@ test.describe('the switch', () => {
     await expect(page).toHaveURL(/:\d+\/$/);
   });
 
-  /** Whether a click is left to the browser. The test stops it after that, so the page stays. */
+  /** Whether a click is left to the browser. The test stops it after that, and calls the switch off, so the page stays. */
   const isLeftAlone = (page: Page, how: Record<string, boolean> = {}) =>
     control(page).evaluate((link, how) => {
       let isLeft = false;
       addEventListener('click', (event) => ((isLeft = !event.defaultPrevented), event.preventDefault()), { once: true });
       link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...how }));
-      return isLeft && !link.classList.contains('flip');
+      const isFlipped = link.classList.contains('flip');
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      return isLeft && !isFlipped;
     }, how);
 
   test('leaves a click with a key held to the browser', async ({ page }) => {
@@ -315,6 +320,10 @@ test.describe('a picture travels', () => {
     expect(arrival.parts[name]).toMatchObject({ before: 'none', after: 'none' });
   };
 
+  /** The bar stays put, over the picture. One version of it shows: the old one until the mark under the links is in its place. */
+  const expectBarStays = ({ arrival: { parts, isMarkPlaced } }: Journey) =>
+    expect(parts['bar']).toEqual({ before: isMarkPlaced ? 'hidden' : 'none', after: isMarkPlaced ? 'none' : 'hidden', layer: '1' });
+
   test('from the slab to its project page', async ({ page }) => {
     await open(page, '/creative/#wintrade');
     await page.getByRole('link', { name: 'Open WinTrade' }).click();
@@ -340,13 +349,30 @@ test.describe('a picture travels', () => {
     await expect(page).toHaveURL(/\/projects\/wintrade\/$/);
     const there = await journey(page);
     expectTravels(there, 'wintrade');
-    // The bar stays put, over the picture
-    expect(there.arrival.parts['bar']).toEqual({ before: 'hidden', after: 'none', layer: '1' });
+    expectBarStays(there);
 
     await page.goBack();
     await expect(page).toHaveURL(/:\d+\/$/);
     expectTravels(await journey(page), 'wintrade');
     expect(Math.abs((await place(page)) - y)).toBeLessThanOrEqual(1);
+  });
+
+  test('under the old bar until the new one is ready', async ({ page }) => {
+    await open(page, '/');
+    // The next page's scripts wait for the test
+    await page.route('**/projects/precision-arena/', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replaceAll('<script type="module">', '<script type="module">await new Promise((go) => addEventListener("go", go));');
+      await route.fulfill({ response, body });
+    });
+    await card(page, 'precision-arena').evaluate((link: HTMLElement) => link.click());
+    await expect(page).toHaveURL(/\/projects\/precision-arena\/$/);
+    const early = await journey(page);
+    expect(early.arrival.isMarkPlaced).toBe(false);
+    expectTravels(early, 'precision-arena');
+    expectBarStays(early);
+    await page.evaluate(() => dispatchEvent(new Event('go')));
+    await expect(page.locator('.glide')).toHaveClass(/on/);
   });
 
   test('in a Safari that does not say where a page is going', async ({ page }) => {
