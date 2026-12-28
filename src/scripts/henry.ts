@@ -118,7 +118,10 @@ export function mountHenry(section: HTMLElement): void {
 
   const layout = () => {
     fitName(title, glyphs, dot, foot);
-    Object.assign(bounds, { width: section.clientWidth, top: bar.offsetHeight * 0.7, bottom: foot.offsetTop - 6 });
+    // Letters stop right under the bar's words, or the switch if that's lower. Their ink reaches a little past their boxes.
+    const words = Math.max(24, parseFloat(getComputedStyle(bar).fontSize));
+    const top = (bar.offsetHeight + words) / 2 + glyphs[0]!.offsetHeight * 0.06;
+    Object.assign(bounds, { width: section.clientWidth, top, bottom: foot.offsetTop - 6 });
     letters.forEach((letter, index) => {
       const { offsetLeft, offsetTop, offsetWidth: width, offsetHeight: height } = glyphs[index]!;
       Object.assign(letter, { homeX: offsetLeft + width / 2, homeY: offsetTop + height / 2, width, height });

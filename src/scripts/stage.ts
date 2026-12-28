@@ -35,6 +35,7 @@ export function mountStage(section: HTMLElement): Stage {
   };
   const turnAt = ({ top, length }: ReturnType<typeof measure>) => turn(length && -top / length, stops.length);
   let layout = measure();
+  let wasOnPaper = false;
   /** Null when the visitor is elsewhere on the page */
   let place: Place | null = null;
   /** When the projects follow each other: the one at the top of the window, and where it starts */
@@ -88,12 +89,14 @@ export function mountStage(section: HTMLElement): Stage {
   /** Everything follows from where the page is scrolled to, and it all changes at once: name, picture, page and bar */
   const update = () => {
     if (scrollY) isLanding = false;
-    // On paper the projects follow each other, but the page on screen stays as it is
+    // On paper the projects follow each other. The page on screen stays as it is, and afterwards the visitor is where they were.
+    wasOnPaper ||= paper.matches;
     if (isLanding || paper.matches) return;
 
     const before = layout;
     layout = measure();
-    const hasMoved = layout.isPinned !== before.isPinned || Math.abs(layout.start - before.start) + Math.abs(layout.length - before.length) > 1;
+    const hasMoved = wasOnPaper || layout.isPinned !== before.isPinned || Math.abs(layout.start - before.start) + Math.abs(layout.length - before.length) > 1;
+    wasOnPaper = false;
     if (hasMoved) {
       goBack(before);
       layout = measure();
@@ -155,7 +158,7 @@ export function mountStage(section: HTMLElement): Stage {
     isLanding = false;
     update();
   });
-  calm.addEventListener('change', update);
+  for (const query of [calm, paper]) query.addEventListener('change', update);
   // The event can come before the last change of size
   new ResizeObserver(update).observe(section);
   document.fonts.ready.then(fit);

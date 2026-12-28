@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import sharp from 'sharp';
 import { contrast } from '../../src/lib/contrast';
 import { turn } from '../../src/lib/slab';
 
@@ -623,7 +624,7 @@ test("scrolling to the top right after landing gives the bar HENRY's colors", as
   expect(await page.evaluate(() => document.readyState)).toBe('interactive');
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await twoFrames(page);
-  expect(await look(page)).toMatchObject({ current: 0, bar: { color: ink } });
+  expect(await look(page)).toMatchObject({ scrollY: 0, current: 0, bar: { color: ink } });
   arrive();
 });
 
@@ -651,6 +652,147 @@ test.describe('the bar', () => {
     await twoFrames(page);
     await expectUsual('over the jobs');
     expect(contrast(hex(ink), hex(pistachio))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('nothing runs through its words, from the top of the page to the bottom', async ({ page }) => {
+    test.slow(); // hundreds of pictures
+    await open(page);
+    const { width } = page.viewportSize()!;
+    const { height, stops, last } = await bar(page).evaluate((el: HTMLElement) => {
+      const middle = el.offsetHeight / 2;
+      const words = middle + parseFloat(getComputedStyle(el).fontSize) / 2;
+      const { top, bottom } = document.querySelector('.stage')!.getBoundingClientRect();
+      // What's behind the bar is the question, so the bar itself is away
+      el.style.visibility = 'hidden';
+      return {
+        height: Math.ceil(Math.max(words, el.querySelector('.track')!.getBoundingClientRect().bottom)),
+        stops: { from: top + scrollY, to: bottom + scrollY - innerHeight },
+        last: document.documentElement.scrollHeight - innerHeight,
+      };
+    });
+    const problems: string[] = [];
+    // While the projects take turns nothing scrolls, so there the steps can be longer
+    for (let y = 0; y <= last; y += y > stops.from + 20 && y < stops.to - 80 ? 60 : 10) {
+      await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), y);
+      await twoFrames(page);
+      const scenes = await page.evaluate(() => {
+        const colorOf = (el: Element) => getComputedStyle(el).backgroundColor.match(/\d+/g)!.slice(0, 3).map(Number);
+        const usual = colorOf(document.body);
+        return ['.hero', '.view', '.work', '.last'].map((selector) => {
+          const scene = document.querySelector(selector)!;
+          const { top, bottom } = scene.getBoundingClientRect();
+          // Only the closing has two: the page's, and the circle's
+          const colors = selector === '.view' ? [colorOf(scene)] : selector === '.last' ? [usual, colorOf(scene.firstElementChild!)] : [usual];
+          return { top, bottom, colors };
+        });
+      });
+      const picture = await page.screenshot({ clip: { x: 0, y: 0, width, height }, scale: 'css' });
+      const { data, info } = await sharp(picture).raw().toBuffer({ resolveWithObject: true });
+      /** Whether a pixel is one of two colors, or a mix of them, as on the edge of the circle */
+      const isMix = (at: number, [r1, g1, b1]: number[], [r2, g2, b2]: number[]) => {
+        const [from, way] = [[r1!, g1!, b1!], [r2! - r1!, g2! - g1!, b2! - b1!]];
+        const off = from.map((part, i) => data[at + i]! - part);
+        const long = way.reduce((sum, part) => sum + part * part, 0);
+        const share = long && Math.max(0, Math.min(1, off.reduce((sum, part, i) => sum + part * way[i]!, 0) / long));
+        return off.every((part, i) => Math.abs(part - share * way[i]!) <= 6);
+      };
+      for (let row = 0; row < info.height; row++) {
+        // On the edge between two scenes, a row of pixels can be a bit of both
+        const colors = scenes.filter(({ top, bottom }) => top < row + 1.5 && bottom > row - 0.5).flatMap(({ colors }) => colors);
+        const [one, other] = [colors[0]!, colors.at(-1)!];
+        // WebKit leaves a gray pixel in the first corner of any page that scrolls
+        for (let x = row ? 0 : 1; x < info.width; x++) {
+          const at = (row * info.width + x) * info.channels;
+          if (isMix(at, one, other)) continue;
+          problems.push(`scrolled ${y}: rgb(${[...data.subarray(at, at + 3)]}) at ${x}, ${row}`);
+          row = info.height;
+          break;
+        }
+      }
+    }
+    expect(problems.slice(0, 12), `${problems.length} in all`).toEqual([]);
+  });
+
+  /** The top of the window, with whatever covers the text under the bar, and without */
+  async function expectNotCovered(page: Page, when: string) {
+    const { width, height } = page.viewportSize()!;
+    const picture = async (): Promise<Uint8Array> => sharp(await page.screenshot({ clip: { x: 0, y: 0, width, height: Math.min(height, 160) }, scale: 'css' })).raw().toBuffer();
+    const covered = await picture();
+    const style = await page.addStyleTag({ content: '.cover { visibility: hidden !important; }' });
+    const plain = await picture();
+    await style.evaluate((el: Element) => el.remove());
+    let most = 0;
+    plain.forEach((part, at) => (most = Math.max(most, Math.abs(part - covered[at]!))));
+    expect(most, when).toBeLessThanOrEqual(3);
+  }
+
+  // The last three are about as small as a window can be and still hold a project
+  for (const [width, height] of [...screens, [1366, 768], [1366, 519], [568, 321], [320, 480], [320, 320]] as const)
+    test(`dims nothing at rest at ${width} × ${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      await expectNotCovered(page, 'the first screen');
+      for (const { index, title } of await projectsOn(page)) {
+        await goTo(page, index);
+        await expectNotCovered(page, title);
+      }
+      for (const id of ['projects', 'work', 'contact']) {
+        await open(page, `/creative/#${id}`);
+        if (id === 'contact') await expect(page.locator('.words')).toHaveCSS('opacity', '1');
+        await twoFrames(page);
+        await expectNotCovered(page, `#${id}`);
+      }
+    });
+
+  test("a letter held as high as it goes isn't cut", async ({ page, isMobile }) => {
+    test.skip(isMobile, 'for laptops');
+    await open(page);
+    const letter = page.locator('#henry b').nth(1);
+    const { x, y, width, height } = (await letter.boundingBox())!;
+    await page.mouse.move(x + width / 4, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 4, 5, { steps: 8 });
+    await expect.poll(async () => (await letter.boundingBox())!.y).toBeLessThan(70);
+    await page.waitForTimeout(300);
+    await expectNotCovered(page, 'in the hand');
+    await page.mouse.up();
+  });
+
+  test('the text fades out under it once a scene starts to leave', async ({ page }) => {
+    await open(page);
+    const soft = (scene: string) => page.locator(`${scene} .cover`).evaluate((el) => Number(getComputedStyle(el, '::after').opacity));
+    const scrollTo = async (y: number) => {
+      await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), y);
+      await twoFrames(page);
+    };
+    const end = await page.locator('.stage').evaluate((el) => el.getBoundingClientRect().bottom + scrollY - innerHeight);
+    expect(await soft('.hero')).toBe(0);
+    await scrollTo(100);
+    expect(await soft('.hero')).toBe(1);
+    // It's in nobody's way
+    expect(await page.evaluate(() => document.elementFromPoint(innerWidth / 2, 20)!.closest('.cover'))).toBeNull();
+    await scrollTo(end - 1);
+    expect(await soft('.view')).toBe(0);
+    await scrollTo(end + 100);
+    expect(await soft('.view')).toBe(1);
+    expect(await soft('.work')).toBe(1);
+  });
+
+  test("there's no cover where the bar isn't fixed", async ({ page, browser }) => {
+    await open(page);
+    const covers = page.locator('.cover');
+    expect(await covers.count()).toBe(4);
+    for (const cover of await covers.all()) await expect(cover).toHaveCSS('display', 'block');
+    await page.emulateMedia({ media: 'print' });
+    for (const cover of await covers.all()) await expect(cover).toHaveCSS('display', 'none');
+    await page.emulateMedia({ media: null });
+    await page.setViewportSize({ width: 568, height: 232 });
+    for (const cover of await covers.all()) await expect(cover).toHaveCSS('display', 'none');
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const plain = await context.newPage();
+    await plain.goto('/creative/');
+    for (const cover of await plain.locator('.cover').all()) await expect(cover).toHaveCSS('display', 'none');
+    await context.close();
   });
 
   test('changes with what is behind its words, not before', async ({ page }) => {

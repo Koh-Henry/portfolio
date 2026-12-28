@@ -12,6 +12,7 @@
   --font: var(--font-creative);
   --gut: clamp(16px, 3.2vw, 44px);
   --bar: 78px;
+  --words: clamp(19px, 4vw, 1.1875rem);
   --button: 56px;
 }
 
@@ -24,7 +25,7 @@ main { container-type: inline-size; }
 :root:not(.js) noscript { display: contents; }
 
 /* Bar. Large and bold enough to read on raspberry. It stays at the top of the page unless the stage is pinned. */
-.bar { position: absolute; inset: 0 0 auto; z-index: 20; display: flex; justify-content: space-between; align-items: center; height: var(--bar); pointer-events: none; color: var(--i); font-size: clamp(19px, 4vw, 1.1875rem); font-weight: 700; }
+.bar { position: absolute; inset: 0 0 auto; z-index: 20; display: flex; justify-content: space-between; align-items: center; height: var(--bar); pointer-events: none; color: var(--i); font-size: var(--words); font-weight: 700; }
 .bar > * { pointer-events: auto; display: flex; align-items: center; }
 .bar nav { gap: clamp(14px, 2vw, 28px); }
 .bar a { text-decoration: none; padding: 12px 0; }
@@ -36,6 +37,8 @@ main { container-type: inline-size; }
 .switch:hover .knob { left: 17px; width: 22px; }
 .switch.flip .knob { left: 3px; width: 18px; animation: squash .34s var(--out); }
 @keyframes squash { 0% { left: 21px; width: 18px; } 45% { left: 6px; width: 30px; } 100% { left: 3px; width: 18px; } }
+/* Only a fixed bar has anything passing under it */
+.cover { display: none; }
 
 /* Buttons */
 .pill, .go { display: inline-flex; align-items: center; justify-content: center; flex: none; height: var(--button); padding: 0 28px; border: 0; border-radius: 28px; background: var(--i); color: var(--g); font-weight: 700; text-decoration: none; cursor: pointer; }
@@ -48,6 +51,8 @@ main { container-type: inline-size; }
  * and --share is how far between them it goes. tan(atan2(a, b)) is a / b, for two lengths.
  */
 .title, .stage h2 span { --room: calc(100cqw - 2 * var(--gut)); --em: calc(var(--narrow) + var(--share) * (var(--wide) - var(--narrow))); font-weight: 900; font-stretch: calc(50% + var(--share) * 100%); }
+
+@keyframes soften { to { opacity: 1; } }
 
 /* 1. The name */
 /* A phone's toolbar takes room from this screen. The margin makes up for it, so that nothing below moves as the toolbar slides away. */
@@ -178,7 +183,7 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
 }
 
 /* 4. The dot is the page */
-.last > div { display: grid; align-items: center; min-height: 100dvh; padding-block: 84px; background: var(--o); }
+.last > div { position: relative; display: grid; align-items: center; min-height: 100dvh; padding-block: 84px; background: var(--o); }
 .words { display: grid; justify-items: start; gap: 4vh; width: fit-content; }
 /* Wide enough for "software engineering", and not for "Looking for a software" */
 .last h2 { max-width: 10.4em; font-size: clamp(min(2.5rem, 12.5vw), 8.6vw, 8.25rem); line-height: .92; font-weight: 900; font-stretch: 78%; letter-spacing: -.01em; }
@@ -197,6 +202,23 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
 @media screen and (min-width: 20em) {
   @supports (height: 1dvh) {
     .tall .bar { position: fixed; }
+    /*
+     * Text and pictures fade out under the bar. Every scene has a cover in its own color, and it ends where the scene does.
+     * At rest, a name's highest dot is only a few pixels below the switch. So there the cover ends with the bar's words,
+     * and its soft edge comes in over the first pixels that a scene moves up. The jobs start low enough to have it always.
+     */
+    .tall .cover { --deep: calc(var(--bar) / 2 + max(12px, .5 * var(--words))); --soft: calc(.46 * var(--bar)); display: block; position: absolute; inset: 0; z-index: 2; overflow: clip; pointer-events: none; }
+    .tall .cover::before, .tall .cover::after { content: ""; display: block; position: sticky; top: 0; height: var(--deep); margin-bottom: calc(-1 * var(--deep)); background: var(--g); }
+    .tall .cover::after { top: var(--deep); height: var(--soft); margin-bottom: calc(-1 * var(--soft)); background: linear-gradient(var(--g), transparent); opacity: 0; }
+    .tall .work .cover::after { opacity: 1; }
+    .tall .last .cover { --g: var(--o); }
+    @supports (animation-timeline: scroll()) {
+      .tall .stage { view-timeline: --stage; }
+      /* Not in one line: the build would add the timeline to it, and browsers don't take it there */
+      .tall :is(.hero, .view) .cover::after { animation-name: soften; animation-timing-function: linear; animation-fill-mode: both; }
+      .tall .hero .cover::after { animation-timeline: scroll(); animation-range: 0px var(--soft); }
+      .tall .view .cover::after { animation-timeline: --stage; animation-range: exit 0px exit var(--soft); }
+    }
     .tall .stage { display: block; position: relative; height: calc(var(--count) * 115lvh); }
     .tall .stop { position: absolute; top: calc(var(--n) / max(1, var(--count) - 1) * (var(--count) * 115lvh - 100lvh)); }
     .tall .view { position: sticky; top: 0; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); height: 100dvh; overflow: clip; background: var(--g); color: var(--i); }

@@ -102,6 +102,7 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
       </div>
       {/* Screen readers hear the start and the result here. The tally changes too fast to read out. */}
       <p class="sr" role="status"></p>
+      <i class="cover"></i>
     </section>
 
     <section class="stage" id="projects" aria-label="Projects" style={`--count:${projects.length}`}>
@@ -136,6 +137,7 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
         <nav class="pips" aria-label="Pick a project">
           {projects.map(({ id, data }) => <a href={`#${id}`} aria-label={data.title}></a>)}
         </nav>
+        <i class="cover"></i>
       </div>
     </section>
     {/*
@@ -166,6 +168,7 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
     </script>
 
     <section class="work gut" id="work" aria-label="Experience">
+      <i class="cover"></i>
       <h2 class="sr">Experience</h2>
       {
         jobs.map(({ data: job }) => (
@@ -187,6 +190,7 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
             <PullLink class="pill" pull="strong" href={site.github}>GitHub</PullLink>
           </div>
         </div>
+        <i class="cover"></i>
       </div>
     </section>
   </main>
