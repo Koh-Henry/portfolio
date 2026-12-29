@@ -11,8 +11,8 @@ const projects = [
 const jobs = [
   { place: 'E.J. Pratt Library', role: 'Technical Support & Development Student Assistant', line: 'Help desk and web pages.', dates: 'Sep 2026 – now' },
   { place: 'Web Dev Club', role: 'Developer', line: 'A weekly planner for a non-profit.', dates: 'Sep 2026 – now' },
-  { place: 'School Basketball', role: 'Director of Development and Lead Developer', line: 'Live brackets and video, 150+ viewers.', dates: 'Sep 2023 – May 2025' },
-  { place: 'Mee Rae Learning', role: 'Office Secretary', line: 'Contact for 300+ parents.', dates: 'Jul 2023 – Aug 2024' },
+  { place: 'School Basketball', role: 'Director of Development and Lead Developer', line: 'Live brackets and video for over 150 viewers.', dates: 'Sep 2023 – May 2025' },
+  { place: 'Mee Rae Learning', role: 'Office Secretary', line: 'Contact for over 300 parents.', dates: 'Jul 2023 – Aug 2024' },
 ];
 const screens = [
   { width: 1366, height: 768 },

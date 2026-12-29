@@ -15,7 +15,7 @@ hero:
   alt: "An official ranked result in PrecisionArena, with score, accuracy and global rank. Sample data."
   focus: center
 overview:
-  - "Click targets for 60 seconds, get a score. Practice works offline. Ranked signs in through Steam and goes on a global board."
+  - "You click targets for 60 seconds and get a score. Practice works offline. Ranked signs in through Steam and goes on a global board."
   - "In ranked, the game never reports a score. It sends clicks, and the server works out the rest."
 diagram:
   intro:
@@ -50,7 +50,7 @@ diagram:
           text: "Owns the clock and the targets. Positions come from a secret key made for each round, which the game never receives."
         - id: writer
           label: "Result writer"
-          text: "Saves the result and its replay together. If the save fails, the player is told, and nothing is awarded."
+          text: "Saves the result and its replay together. If the save fails, nothing is awarded. If it can't tell whether the save worked, it says so and doesn't try again."
     - name: "Storage"
       parts:
         - id: db
@@ -87,9 +87,9 @@ diagram:
 
 ## What failed first
 
-Ranked rounds first ran over a secure web connection. When one packet goes missing there, everything behind it waits. On a simulated bad network, a round lost more time than my limit.
+Ranked rounds first ran over a secure web connection. When one packet goes missing there, everything behind it waits. On a simulated bad network, a round lost more time than my limit. Time is lost while the game shows a target somewhere the server doesn't have it.
 
-<table><caption>Time lost in a 60-second round</caption><thead><tr><th scope="col">Network</th><th scope="col">Limit</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+<table><caption>Average time lost in a 60-second round</caption><thead><tr><th scope="col">Network</th><th scope="col">Limit</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
 <tbody><tr><td>100 ms round trip, 1% packet loss</td><td>0.5 s</td><td>1.11 s</td><td><b>0.05 s</b></td></tr><tr><td>150 ms round trip, 2% packet loss</td><td>1 s</td><td>3.63 s</td><td><b>0.27 s</b></td></tr></tbody></table>
 
 Rounds now use encrypted UDP, and each message repeats until it's confirmed. The cost is a second connection to test and maintain.

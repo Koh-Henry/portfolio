@@ -1,12 +1,12 @@
 # Henry Koh's portfolio
 
-One site with two front pages. `/` is formal and quick to read. `/creative/` is loud and made to be played with. A switch at the top moves between them, and both lead to the same project pages.
+One site with two front pages. `/` is formal and quick to read. `/creative/` is for playing with. A switch at the top moves between them, and both lead to the same project pages.
 
 It's a static [Astro](https://astro.build/) site in TypeScript and plain CSS, built and hosted by Vercel. It has no UI framework, animation library or 3D library, and no analytics or cookies.
 
 ## The dot
 
-One dot runs through the site, and it's usually something to aim at. It comes from the target in PrecisionArena, an aim trainer that's one of the projects here.
+One dot runs through the site. It comes from the target in PrecisionArena, an aim trainer that's one of the projects here.
 
 - On `/`, it's the full stop after "Hi, I'm Henry".
 - On the switch, it's the knob. Switching to the creative side grows it until it fills the screen.

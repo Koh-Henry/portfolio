@@ -108,7 +108,7 @@ On one made-up day, two rules each skipped two trades, and each was right about 
 <thead><tr><th scope="col">Rule</th><th scope="col">Right</th><th scope="col">Result</th></tr></thead>
 <tbody><tr><td>Skip bets on a rise</td><td>1 of 2</td><td><b>Saved $990</b></td></tr><tr><td>Skip bets on a fall</td><td>1 of 2</td><td><b>Cost $990</b></td></tr></tbody></table>
 
-So a skip is scored by the money it saved or cost, not by how often the rule was right. The cost is simulating every trade, even the ones that never happened.
+So a skip is scored by the money it saved or cost, not by how often the rule was right. That means simulating every trade, even the ones that never happened.
 
 ## Limits
 

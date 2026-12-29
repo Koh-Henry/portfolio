@@ -376,6 +376,17 @@ for (const id of projects) {
   });
 }
 
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  // The list goes down the page, so nothing is on the left or the right
+  test('Login System says how its sides meet, and not where they are', async ({ page }) => {
+    await page.goto('/projects/login-system/');
+    await expect(section(page).getByText('One side reaches into the other in only one place')).toBeVisible();
+    await expect(section(page).getByText('on the left')).toBeHidden();
+  });
+});
+
 test('a screen too low for everything keeps the title and the button', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'for phones');
   await page.emulateMedia({ reducedMotion: 'reduce' });

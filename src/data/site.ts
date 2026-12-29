@@ -20,7 +20,7 @@ export const site: {
   facts: [
     {
       label: 'Education',
-      text: 'University of Toronto, Honours BSc, May 2029. Data Science Specialist, Computer Science major, Mathematics minor. GPA 4.0.',
+      text: 'University of Toronto, Honours BSc, expected May 2029. Data Science Specialist, Computer Science major, Mathematics minor. GPA 4.0.',
     },
     { label: 'Languages', text: 'Python, Java, C#, C++, TypeScript, JavaScript, SQL, R' },
     { label: 'Frameworks', text: 'Django, React, Next.js, Node.js, .NET, Flask, Redux' },

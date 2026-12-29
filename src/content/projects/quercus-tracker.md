@@ -112,10 +112,10 @@ I set the animation timer to 16 ms, which should give about 60 frames a second. 
 Windows normally wakes a program's timers every 15.6 ms. A 16 ms wait just misses one wake-up, so it has to wait for the next. I changed it to 12 ms, which fits inside one.
 
 <table><caption>Timer ticks a second on my Windows laptop</caption>
-<thead><tr><th scope="col">Timer</th><th scope="col">Java 8</th><th scope="col">Java 25</th></tr></thead>
-<tbody><tr><td>16 ms</td><td>33</td><td>59</td></tr><tr><td>12 ms</td><td><b>64</b></td><td><b>78</b></td></tr></tbody></table>
+<thead><tr><th scope="col">Timer</th><th scope="col">Java 11</th><th scope="col">Java 25</th></tr></thead>
+<tbody><tr><td>16 ms</td><td>34</td><td>59</td></tr><tr><td>12 ms</td><td><b>65</b></td><td><b>78</b></td></tr></tbody></table>
 
-Newer Java has finer timers, so it gains less. The cost there is drawing a few more frames than the animations need.
+The app is built for Java 11. Newer Java has finer timers, so it gains less, and it draws a few more frames than the animations need.
 
 ## Keeping features apart
 

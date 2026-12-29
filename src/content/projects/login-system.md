@@ -16,8 +16,8 @@ shortHeadings:
   "If the admin service is broken into": "If it's broken into"
 diagram:
   intro:
-    - "Users are on the left and admins are on the right. One side reaches into the other in only one place: admins can look up, disable or sign out a user."
-    - "Select any part, or follow one admin login."
+    - "One side reaches into the other in only one place: admins can look up, disable or sign out a user."
+    - "Users are on the left and admins are on the right. Select any part, or follow one admin login."
   follow: "Follow one login"
   example: "One admin login, from password to session"
   start: aapi
@@ -93,7 +93,7 @@ The bigger problem was underneath. Failed logins were counted only in the cache,
 <thead><tr><td></td><th scope="col">Before</th><th scope="col">After</th></tr></thead>
 <tbody><tr><td>People already signed in</td><td>Server error</td><td><b>Stay signed in</b></td></tr><tr><td>Limit on password guesses</td><td>Kept only in the cache</td><td><b>Counted from the database</b></td></tr></tbody></table>
 
-The rule I took from it: a cache can make things faster, but it can't be the only thing keeping them safe. The cost is slower requests until the cache is back.
+A cache can make login faster, but it can't be the only thing protecting it. The cost is slower requests until the cache is back.
 
 ## If the admin service is broken into
 
