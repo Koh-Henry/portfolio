@@ -3,7 +3,7 @@ export function curly(text: string): string {
   return text
     .replace(/(^|[\s([{–—/])('?)"/g, '$1$2“')
     .replaceAll('"', '”')
-    .replace(/'(?=\d0s)/g, '’')
+    .replace(/'(?=\d\d)/g, '’')
     .replace(/(^|[\s([{–—/“])'/g, '$1‘')
     .replaceAll("'", '’');
 }

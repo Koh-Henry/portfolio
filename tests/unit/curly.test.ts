@@ -12,6 +12,7 @@ test.each([
   [`She said "it's 'done'"`, 'She said “it’s ‘done’”'],
   [`'"Done" is a word'`, '‘“Done” is a word’'],
   ["from the '90s", 'from the ’90s'],
+  ["the class of '29", 'the class of ’29'],
   ['Already “curly”, isn’t it', 'Already “curly”, isn’t it'],
 ])('%s', (typed, read) => expect(curly(typed)).toBe(read));
 
