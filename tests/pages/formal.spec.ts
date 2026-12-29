@@ -535,6 +535,43 @@ test.describe('the bar', () => {
   });
 });
 
+for (const path of ['/', '/projects/precision-arena/', '/projects/quercus-tracker/'])
+  test(`Android's font stands in for the page's own on ${path}, and nothing moves`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'for phones');
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    await page.evaluate(async () => {
+      const faces = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => rule instanceof CSSFontFaceRule);
+      const own = faces.find((face) => face.cssText.includes('.woff2'))!;
+      const android = faces.filter((face) => face.cssText.includes('NotoSerif'));
+      const url = /url\("?([^")]+)/.exec(own.cssText)![1];
+      const style = document.createElement('style');
+      // Other computers have no Noto Serif. Its words are this much longer than the page's own, so that font stands in for it, as much larger.
+      style.textContent = [['400', 1.25], ['500 800', 1.16]].map(([weight, longer], index) => {
+        const size = parseFloat(/size-adjust:\s*([\d.]+)/.exec(android[index]?.cssText ?? '')?.[1] ?? '100');
+        return `@font-face { font-family: "Like Noto Serif"; src: url("${url}"); font-weight: ${weight}; size-adjust: ${size * Number(longer)}%; }`;
+      }).join('');
+      document.head.append(style);
+      for (const weight of [400, 500]) await document.fonts.load(`${weight} 20px "Like Noto Serif"`);
+    });
+    for (const width of [430, 412, 393, 390, 375, 360]) {
+      await page.setViewportSize({ width, height: 740 });
+      const [own, standIn] = await page.evaluate(() => {
+        const root = document.documentElement;
+        const places = () => ({
+          bar: Math.round(document.querySelector('.bar')!.getBoundingClientRect().height),
+          content: Math.round((document.querySelector('#experience') ?? document.querySelector('.words'))!.getBoundingClientRect().top + scrollY),
+        });
+        const own = places();
+        root.style.setProperty('--font-formal', '"Like Noto Serif"');
+        const standIn = places();
+        root.style.removeProperty('--font-formal');
+        return [own, standIn];
+      });
+      expect(standIn, `${width}px`).toEqual(own);
+    }
+  });
+
 test("a wide font that stands in for the page's own doesn't move what comes after the greeting", async ({ page, isMobile }) => {
   test.skip(isMobile, 'for laptops');
   await page.goto('/');

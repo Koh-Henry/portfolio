@@ -1,6 +1,30 @@
 @import './base.css';
 @import './transitions.css';
 
+/* Astro sizes Times New Roman to stand in for a late font, but Android doesn't have it. Its own serif has longer words, so the lines
+   would break elsewhere until the font is there. At this size they're as long, and the lines as high. There's no medium weight, and
+   the page's own is wider than its regular one, so the second is larger. */
+@font-face {
+  font-family: "Sized Noto Serif";
+  src: local("NotoSerif"), local("NotoSerif-Regular"), local("Noto Serif"), local("Noto Serif Regular");
+  font-weight: 400;
+  font-display: swap;
+  size-adjust: 79.5%;
+  ascent-override: 126.7%;
+  descent-override: 37.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Sized Noto Serif";
+  src: local("NotoSerif"), local("NotoSerif-Regular"), local("Noto Serif"), local("Noto Serif Regular");
+  font-weight: 500 800;
+  font-display: swap;
+  size-adjust: 86%;
+  ascent-override: 117.1%;
+  descent-override: 34.7%;
+  line-gap-override: 0%;
+}
+
 /* Navy and cream get along. Amber doesn't. */
 :root {
   color-scheme: light dark;

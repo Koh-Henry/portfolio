@@ -2,8 +2,8 @@ import { defineConfig, fontProviders } from 'astro/config';
 import { satteri } from '@astrojs/markdown-satteri';
 import { curlyHtml } from './src/lib/curly.ts';
 
-const local = (name, cssVariable, file, weight, fallback, stretch) => ({
-  provider: fontProviders.local(), name, cssVariable, fallbacks: [fallback],
+const local = (name, cssVariable, file, weight, fallbacks, stretch) => ({
+  provider: fontProviders.local(), name, cssVariable, fallbacks,
   options: { variants: [{ src: [file], weight, style: 'normal', ...(stretch && { stretch }) }] },
 });
 
@@ -50,7 +50,7 @@ export default defineConfig({
   },
   markdown: { processor: satteri({ hastPlugins: [framePictures, curlyTables], features: { smartPunctuation: { quotes: true, dashes: false, ellipses: false } } }) },
   fonts: [
-    local('EB Garamond', '--font-formal', '@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2', '400 800', 'serif'),
-    local('Anybody', '--font-creative', '@fontsource-variable/anybody/files/anybody-latin-standard-normal.woff2', '100 900', 'sans-serif', '50% 150%'),
+    local('EB Garamond', '--font-formal', '@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2', '400 800', ['Sized Noto Serif', 'serif']),
+    local('Anybody', '--font-creative', '@fontsource-variable/anybody/files/anybody-latin-standard-normal.woff2', '100 900', ['sans-serif'], '50% 150%'),
   ],
 });
