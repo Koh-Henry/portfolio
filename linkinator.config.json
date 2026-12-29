@@ -1,5 +1,5 @@
 {
   "recurse": true,
   "checkFragments": true,
-  "skip": ["^https?://(?!127\\.0\\.0\\.1)", "resume\\.pdf$"]
+  "skip": ["^https?://(?!127\\.0\\.0\\.1)"]
 }
