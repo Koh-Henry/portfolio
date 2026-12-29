@@ -793,23 +793,121 @@ test.describe('turning to another project closes it', () => {
   });
 });
 
+test.describe('"Look inside" turns a turned slab to face the visitor', () => {
+  /** How far the slab is from facing the visitor, in degrees. Negative is the next project, on its way in. */
+  const degrees = (page: Page) =>
+    slab(page).evaluate((el) => {
+      const { m11, m13 } = new DOMMatrix(getComputedStyle(el).transform);
+      return Math.round((Math.atan2(m13, m11) * 180) / Math.PI) + 0;
+    });
+  /** All along the turn between the second project and the third, which are edge-on at 1.5 */
+  const places = [1.3, 1.36, 1.42, 1.48, 1.52, 1.58, 1.64, 1.7];
+  const titles = ['login-system', 'wintrade'];
+
+  /** Comes to rest there from the project on either side, as a visitor who scrolls does */
+  async function restAt(page: Page, place: number, from: number) {
+    await goTo(page, from);
+    await goTo(page, place);
+    await twoFrames(page);
+    expect(Math.abs(await degrees(page)), `turned at ${place}`).toBeGreaterThan(0);
+  }
+  const facesAt = async (page: Page, id: string, when: string) => {
+    // The slab faces the visitor a little before the page gets there
+    await expect.poll(() => page.locator(`#${id}`).evaluate((stop) => Math.abs(stop.getBoundingClientRect().top)), { message: when }).toBeLessThan(2);
+    expect(await degrees(page), when).toBe(0);
+    await expect(slab(page), when).not.toHaveClass(/turning/);
+    expect((await look(page)).project, when).toBe(id);
+  };
+
+  for (const [direction, from] of [['down', 1], ['up', 2]] as const)
+    test(`wherever it stopped on the way ${direction}`, async ({ page }) => {
+      test.slow();
+      await open(page, 1);
+      for (const place of places) {
+        await restAt(page, place, from);
+        await button(page).click();
+        await expect(button(page)).toHaveText('Close');
+        await facesAt(page, titles[Math.round(place) - 1]!, `from ${place}`);
+        await expectOpen(page, `from ${place}`);
+        // It stays open once the page is still
+        await page.waitForTimeout(300);
+        await expectOpen(page, `still, from ${place}`);
+        await button(page).click();
+        await expectClosed(page, `closed, from ${place}`);
+      }
+    });
+
+  test('and it can be closed and opened again on the way', async ({ page }) => {
+    const press = () => button(page).evaluate((el: HTMLElement) => (el.click(), el.textContent));
+    for (const place of [1.44, 1.56]) {
+      const id = titles[Math.round(place) - 1]!;
+      for (const wait of [0, 120]) {
+        const when = `from ${place}, ${wait} ms apart`;
+        await open(page, Math.round(place));
+        await restAt(page, place, Math.round(place));
+        for (const word of ['Close', 'Look inside']) {
+          expect(await press(), when).toBe(word);
+          await page.waitForTimeout(wait);
+        }
+        await facesAt(page, id, when);
+        await expectClosed(page, when);
+
+        await restAt(page, place, Math.round(place));
+        for (const word of ['Close', 'Look inside', 'Close']) {
+          expect(await press(), when).toBe(word);
+          await page.waitForTimeout(wait);
+        }
+        await facesAt(page, id, when);
+        await expectOpen(page, when);
+      }
+    }
+  });
+
+  test('but "Close" leaves the page where it is', async ({ page }) => {
+    await open(page, 1);
+    await button(page).click();
+    await expectOpen(page);
+    await goTo(page, 1.4);
+    const before = await page.evaluate(() => scrollY);
+    await button(page).click();
+    await expectClosed(page);
+    expect(await page.evaluate(() => scrollY)).toBe(before);
+  });
+
+  test('with reduced motion it always faces the visitor, and opens at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, 1);
+    for (const place of places) {
+      await goTo(page, place);
+      expect(await degrees(page)).toBe(0);
+      const inside = await button(page).evaluate((el: HTMLElement) => (el.click(), document.querySelector<HTMLElement>('.slab')!.dataset.inside));
+      expect(inside, `from ${place}`).toBe('open');
+      await expectOpen(page, `from ${place}`);
+      expect((await look(page)).project).toBe(titles[Math.round(place) - 1]);
+      expect(await degrees(page)).toBe(0);
+      await button(page).click();
+    }
+  });
+});
+
 test.describe('on a turned slab', () => {
   // The same laptop in all three browsers
   test.use({ isMobile: false, hasTouch: false, viewport: { width: 1366, height: 768 } });
 
-  /** Stops with the first project turned by about 24 degrees */
-  async function openTurned(page: Page) {
-    await openStopped(page);
-    await button(page).focus();
+  /** Turns the first project by about 24 degrees, as scrolling on does */
+  async function turnAway(page: Page) {
     await goTo(page, 0.38);
     await page.clock.runFor(100);
     await expect(slab(page)).toHaveClass(/turning/);
   }
 
-  /** Opens it and presses "Close". The drawing stays on top until the next frame, and the clock is stopped. */
+  /** Opens it, turns it and presses "Close". The drawing stays on top until the next frame, and the clock is stopped. */
   async function startToClose(page: Page) {
+    await goTo(page, 0);
+    await button(page).focus();
     await page.keyboard.press('Enter');
     await runTo(page, 'open');
+    await turnAway(page);
     await page.keyboard.press('Enter');
     await expect(button(page)).toHaveText('Look inside');
     await expect(slab(page)).toHaveAttribute('data-inside', 'open');
@@ -848,7 +946,7 @@ test.describe('on a turned slab', () => {
     Promise.race([page.clock.runFor(50).then(() => true, () => false), new Promise((done) => setTimeout(done, 5_000, false))]);
 
   test('the mouse can move over the drawing while it closes', async ({ page }) => {
-    await openTurned(page);
+    await openStopped(page);
     await startToClose(page);
     for (const tag of ['rect', 'path', 'circle', 'text']) {
       const { x, y } = await placeOn(page, tag);
@@ -861,10 +959,10 @@ test.describe('on a turned slab', () => {
 
   for (const [top, tags] of Object.entries({ picture: ['img'], drawing: ['text', 'rect'] }))
     test(`the cursor parts the picture right where it is, with the ${top} on top`, async ({ page }) => {
-      await openTurned(page);
+      await openStopped(page);
       for (const tag of tags) {
         await page.mouse.move(2, 200);
-        if (top === 'drawing') await startToClose(page);
+        await (top === 'drawing' ? startToClose : turnAway)(page);
         const { col, row, x, y } = await placeOn(page, tag);
         await page.mouse.move(x, y);
         expect(await goesOn(page), tag).toBe(true);
@@ -879,7 +977,8 @@ test.describe('on a turned slab', () => {
 
   test('a new press on the drawing starts from under the finger', async ({ page, browserName }) => {
     test.skip(browserName === 'webkit', 'there an event made by a test has the wrong offsetY');
-    await openTurned(page);
+    await openStopped(page);
+    await turnAway(page);
     await point(page, 'pointerdown', { x: 0.9, y: 0.9 });
     await runTo(page, 'open');
     // The first press never ended

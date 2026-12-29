@@ -140,6 +140,8 @@ export function mountLookInside(slab: HTMLElement, stage: Stage): void {
     button.addEventListener('click', () => {
       // A screen reader can press the button of a project that isn't on screen
       if (index !== stage.current()) stage.seek(index, true);
+      // The page can rest with the slab partway round, where nobody could read the drawing
+      else if (!liquid.opened && isTurned(slab)) stage.seek(index);
       look(!liquid.opened);
     });
     // The next page takes over the real picture. Until it's there, the cursor doesn't part it again.
