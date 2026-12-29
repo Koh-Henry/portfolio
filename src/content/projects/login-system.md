@@ -2,6 +2,7 @@
 title: "Login System"
 summary: "Keeps users and admins apart, down to the database."
 card: "Users and admins, kept apart"
+result: "Built to replace a login system with 11 serious problems"
 line: "Keeps users and admins apart, down to the database."
 when: "Jul – Sep 2026"
 stack: ["Django", "React", "TypeScript", "PostgreSQL", "Valkey", "Docker"]

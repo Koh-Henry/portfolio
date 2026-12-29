@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const pages = {
   'precision-arena': {
-    title: 'PrecisionArena', facts: ['A teammate', 'Nov 2026 – now', 'GitHub'], next: 'Login System',
+    title: 'PrecisionArena', facts: ['The ranked server, the game client and most of the later protocol', 'A teammate', 'Nov 2026 – now', 'GitHub'], next: 'Login System',
     sections: ['Overview', 'Architecture', 'What failed first', 'Limits', 'Who built what'],
     ground: 'rgb(246, 203, 212)',
   },
@@ -17,7 +17,7 @@ const pages = {
     ground: 'rgb(243, 220, 123)',
   },
   'quercus-tracker': {
-    title: 'Quercus Course Tracker', facts: ['A team of five', 'Sep – Dec 2026', 'GitHub'], next: 'PrecisionArena',
+    title: 'Quercus Course Tracker', facts: ['The personal tasks, their link to the calendar, and the app’s animations', 'A team of five', 'Sep – Dec 2026', 'GitHub'], next: 'PrecisionArena',
     sections: ['Overview', 'Architecture', 'What failed first', 'Separate features', 'Limits', 'Who built what'],
     ground: 'rgb(191, 221, 245)',
   },
@@ -78,6 +78,18 @@ for (const [id, { title, facts, next, sections, ground }] of all) {
       });
     }
 
+    test('says who did what, when and with what before its picture', async ({ page }) => {
+      await page.goto(`/projects/${id}/`);
+      const terms = page.locator('.facts').getByRole('term');
+      const isTeam = facts.length > 3;
+      await expect(terms).toHaveText([...(isTeam ? ['My part', 'With'] : []), 'When', 'Built with', 'Code']);
+      const list = (await page.locator('.facts').boundingBox())!;
+      const first = (await page.locator('.band .pic, .band section').boundingBox())!;
+      expect(list.y + list.height).toBeLessThanOrEqual(first.y);
+      const summary = (await page.locator('.band > p').boundingBox())!;
+      expect(list.y).toBeGreaterThanOrEqual(summary.y + summary.height - 1);
+    });
+
     test('wears its own colors', async ({ page }) => {
       await page.goto(`/projects/${id}/`);
       await expect(page.locator('.band')).toHaveCSS('background-color', ground);
@@ -103,9 +115,10 @@ for (const [id, { title, facts, next, sections, ground }] of all) {
               return box.left < edge.left - 1 || box.right > edge.right + 1 ? [part.textContent!.trim() || part.tagName] : [];
             });
           });
-          return { holders: holders.length, spills, width: document.documentElement.scrollWidth };
+          const { scrollWidth, clientWidth } = document.documentElement;
+          return { holders: holders.length, spills, spare: clientWidth - scrollWidth };
         });
-        expect(found, `${width} by ${height}`).toEqual({ holders: 4, spills: [], width });
+        expect(found, `${width} by ${height}`).toEqual({ holders: 4, spills: [], spare: 0 });
       }
     });
   });

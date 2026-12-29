@@ -18,7 +18,7 @@ export const site: {
   linkedin: 'https://www.linkedin.com/in/henry-koh-9b42743b7/',
   source: 'https://github.com/Koh-Henry/portfolio',
   greeting: ["Hi, I'm Henry.", 'Software developer', 'Data science and CS at U of T'],
-  seeking: 'Looking for a software engineering internship.',
+  seeking: 'Looking for a software engineering internship for summer 2027.',
   facts: [
     {
       label: 'Education',

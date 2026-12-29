@@ -67,6 +67,26 @@ export function mountStage(section: HTMLElement): Stage {
     wasOnPaper = false;
   };
 
+  /**
+   * Every project is there for a screen reader. Tab stops only at the buttons of the one on screen, until the focus is among them.
+   * Then it can go on to the next project's, and back to the last one's. Each brings its project with it.
+   */
+  let hasFocus = false;
+  let isShared = false;
+  const setTabStops = () =>
+    articles.forEach((article, index) => {
+      const isStop = !isShared || hasFocus || index === current;
+      for (const button of article.querySelectorAll<HTMLElement>('.pill')) button.tabIndex = isStop ? 0 : -1;
+    });
+  view.addEventListener('focusin', () => {
+    hasFocus = true;
+    setTabStops();
+  });
+  view.addEventListener('focusout', ({ relatedTarget }) => {
+    hasFocus = view.contains(relatedTarget as Node | null);
+    setTabStops();
+  });
+
   const show = (index: number) => {
     // Enter mustn't open a project that has left. Tab still carries on from there.
     const focused = document.activeElement as HTMLElement;
@@ -75,6 +95,7 @@ export function mountStage(section: HTMLElement): Stage {
     dots[index]!.setAttribute('aria-current', 'true');
     current = index;
     view.dataset.current = `${index}`;
+    setTabStops();
     for (const listener of listeners) listener(index);
   };
 
@@ -89,6 +110,10 @@ export function mountStage(section: HTMLElement): Stage {
     stay(layout);
 
     const { isPinned, start, end } = layout;
+    if (isPinned !== isShared) {
+      isShared = isPinned;
+      setTabStops();
+    }
     const { index, degrees } = turnAt(layout);
     const height = bar.offsetHeight;
     const middle = scrollY + height / 2;
@@ -119,7 +144,7 @@ export function mountStage(section: HTMLElement): Stage {
     if (isInstant) update();
   };
 
-  // While the focus is in the stage, the stylesheet lets it into every project's buttons. The project comes with it, at once.
+  // The focus can reach a project that isn't on screen. The project comes with it, at once.
   onFocusMoved(section, (target) => {
     const index = articles.findIndex((article) => article.contains(target));
     // Measured again, because the browser may have scrolled to the button already

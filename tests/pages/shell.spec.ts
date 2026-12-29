@@ -84,15 +84,156 @@ test('only the formal side watches its pictures', async ({ page }) => {
   }
 });
 
-for (const path of [...sides, '/projects/wintrade/']) {
-  test(`${path} scrolls without showing a scroll bar`, async ({ page }) => {
+// The formal side is for reading, so it can say how much there is. The creative one has its dots for that.
+for (const [path, hasBar] of [['/', true], ['/projects/wintrade/', true], ['/creative/', false]] as const) {
+  test(`${path} scrolls ${hasBar ? 'with' : 'without'} a scroll bar`, async ({ page, browserName }) => {
     await page.setViewportSize({ width: 800, height: 200 });
     await page.goto(path);
-    expect(await page.evaluate(() => innerWidth - document.documentElement.clientWidth)).toBe(0);
+    const { width, style } = await page.evaluate(() => ({ width: innerWidth - document.documentElement.clientWidth, style: getComputedStyle(document.documentElement).scrollbarWidth }));
+    // Playwright's Firefox hides it on every page
+    if (browserName !== 'firefox' || !hasBar) expect(style).toBe(hasBar ? 'auto' : 'none');
+    // The other two draw theirs over the page here
+    if (browserName === 'chromium') expect(width > 0).toBe(hasBar);
     await page.evaluate(() => scrollTo({ top: 100, behavior: 'instant' }));
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(20);
   });
 }
+
+test.describe('the scroll bar on the formal side', () => {
+  const colors = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).scrollbarColor);
+  const hidden = 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)';
+  /** How many colors there are in the room it takes, in a picture of the page */
+  const colorsInItsRoom = async (page: Page) => {
+    const { left, height } = await page.evaluate(() => ({ left: document.documentElement.clientWidth, height: innerHeight }));
+    const picture = await page.screenshot({ clip: { x: left, y: 0, width: 1366 - left, height } });
+    const { data } = await sharp(picture).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    return new Set(Array.from({ length: data.length / 3 }, (_, i) => data.readUIntBE(i * 3, 3))).size;
+  };
+
+  for (const path of ['/', '/projects/wintrade/'])
+    for (const colorScheme of ['light', 'dark'] as const)
+      test(`shows on ${path} once the cursor is near, in the ${colorScheme} theme`, async ({ page, browserName }) => {
+        test.skip(browserName !== 'chromium', 'the only one with a scroll bar beside the page here');
+        await page.emulateMedia({ colorScheme });
+        await page.goto(path);
+        const width = await page.evaluate(() => document.documentElement.clientWidth);
+        expect(width).toBeLessThan(1366);
+
+        await page.mouse.move(700, 300);
+        await expect.poll(() => colors(page)).toBe(hidden);
+        expect(await colorsInItsRoom(page)).toBe(1);
+
+        // Near it, and on it
+        for (const x of [1366 - 50, 1366 - 5]) {
+          await page.mouse.move(x, 300);
+          await expect.poll(() => colorsInItsRoom(page)).toBeGreaterThan(1);
+          expect(await colors(page)).not.toBe(hidden);
+          expect(await page.evaluate(() => document.documentElement.clientWidth), 'nothing moves').toBe(width);
+        }
+
+        await page.mouse.move(700, 300);
+        await expect.poll(() => colors(page)).toBe(hidden);
+      });
+
+  test('stays while it is dragged, and goes when the cursor leaves the window', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the only one with a scroll bar beside the page here');
+    await page.goto('/');
+    await page.mouse.move(1366 - 8, 60);
+    await page.mouse.down();
+    await page.mouse.move(1366 - 8, 130, { steps: 5 });
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+    await page.mouse.move(1366 - 110, 160, { steps: 5 });
+    await page.waitForTimeout(400);
+    expect(await colors(page)).not.toBe(hidden);
+    await page.mouse.up();
+    await page.mouse.move(700, 300);
+    await expect.poll(() => colors(page)).toBe(hidden);
+
+    await page.mouse.move(1366 - 5, 300);
+    await expect.poll(() => colors(page)).not.toBe(hidden);
+    await page.mouse.move(1366 + 40, 300);
+    await expect.poll(() => colors(page)).toBe(hidden);
+  });
+
+  test("doesn't show up while one page turns into another", async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the only one with a scroll bar beside the page here');
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      const look = () => {
+        seen.push(getComputedStyle(document.documentElement).scrollbarColor);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const seen = async () => {
+      await page.waitForTimeout(1200);
+      return page.evaluate(() => [...new Set((window as unknown as { seen: string[] }).seen)]);
+    };
+    await page.goto('/');
+    await page.locator('.card').first().click();
+    await expect(page).toHaveURL(/\/projects\//);
+    expect(await seen()).toEqual([hidden]);
+    await page.goto('/creative/');
+    await page.locator('.switch').click();
+    await expect(page).toHaveURL(/:\d+\/(#.*)?$/);
+    expect(await seen()).toEqual([hidden]);
+  });
+
+  test('comes up from a strip that covers nothing to press', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'for pointers');
+    for (const path of ['/', '/projects/precision-arena/', '/nope/'])
+      for (const width of [320, 480, 700, 900, 1180, 1366, 1900]) {
+        await page.setViewportSize({ width, height: 650 });
+        await page.goto(path);
+        const covered = await page.evaluate(() => {
+          const { left } = document.querySelector('.edge')!.getBoundingClientRect();
+          return [...document.querySelectorAll<HTMLElement>('main :is(a, button), .bar :is(a, button), footer a')]
+            .filter((el) => el.checkVisibility() && el.getBoundingClientRect().right > left + 0.5)
+            // The bar is in front of it
+            .filter((el) => !el.closest('.bar'))
+            .map((el) => el.textContent!.trim());
+        });
+        expect(covered, `${path} at ${width}px`).toEqual([]);
+      }
+  });
+
+  test('is left to the system where it lies over the page', async ({ page, browserName }) => {
+    test.skip(browserName === 'chromium', 'its scroll bar is beside the page');
+    await page.goto('/');
+    test.skip(!(await page.evaluate(() => CSS.supports('scrollbar-color', 'auto'))), 'nothing to change');
+    await expect.poll(() => colors(page)).toBe('auto');
+  });
+
+  test('always shows in a high contrast theme', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium can imitate one');
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto('/');
+    await page.mouse.move(700, 300);
+    expect(await colorsInItsRoom(page)).toBeGreaterThan(1);
+  });
+
+  test("doesn't take the ones inside the page with it", async ({ page }) => {
+    await page.goto('/projects/wintrade/');
+    // Safari may not know of it
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('main')!).scrollbarColor ?? 'auto')).toBe('auto');
+  });
+});
+
+for (const path of [...sides, '/projects/wintrade/', '/nope/'])
+  test(`the first Tab on ${path} offers to skip the bar`, async ({ page, isMobile }) => {
+    test.skip(isMobile, 'for laptops');
+    await page.goto(path);
+    const skip = page.getByRole('link', { name: 'Skip to content' });
+    await expect(skip).not.toBeInViewport();
+    await page.keyboard.press('Tab');
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement!.closest('main'))).toBe(true);
+    await expect(skip).not.toBeInViewport();
+  });
 
 test('an unknown address gets a way back', async ({ page }) => {
   const response = await page.goto('/nope/');

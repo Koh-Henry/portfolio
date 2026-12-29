@@ -236,7 +236,10 @@ const address = new URL(Astro.url.pathname, Astro.site);
     <slot name="head" />
   </head>
   <body>
+    <a class="skip" href="#top">Skip to content</a>
     <slot />
+    {/* Brings up the scroll bar */}
+    {look === 'formal' && <i class="edge" aria-hidden="true"></i>}
     {
       look === 'formal' && (
         <script>
@@ -244,6 +247,9 @@ const address = new URL(Astro.url.pathname, Astro.site);
           import { mountPictures } from '../scripts/pictures';
 
           mountPictures(document);
+          // One that lies over the page takes no room, and the system hides it by itself. Rounding can make that 1px.
+          const page = document.documentElement;
+          if (innerWidth - page.clientWidth < 2) page.classList.add('own-bar');
         </script>
       )
     }

@@ -1,17 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import { site } from '../../src/data/site';
+import { contrast } from '../../src/lib/contrast';
 
 const cards = [
-  { id: 'precision-arena', title: 'PrecisionArena', card: 'Aim trainer, with a teammate' },
-  { id: 'login-system', title: 'Login System', card: 'Users and admins, kept apart' },
-  { id: 'wintrade', title: 'WinTrade', card: 'Market replay, no peeking ahead' },
-  { id: 'quercus-tracker', title: 'Quercus Course Tracker', card: 'Team of five' },
+  { id: 'precision-arena', title: 'PrecisionArena', card: 'Aim trainer, with a teammate', result: 'On a simulated bad network, cut the time a round loses from 1.11 s to 0.05 s', stack: 'C#, .NET 10, Godot 4.7, SQLite' },
+  { id: 'login-system', title: 'Login System', card: 'Users and admins, kept apart', result: 'Built to replace a login system with 11 serious problems', stack: 'Django, React, TypeScript, PostgreSQL, Valkey, Docker' },
+  { id: 'wintrade', title: 'WinTrade', card: 'Market replay, no peeking ahead', result: 'On a made-up day, showed one rule saving $990 and an equally accurate one costing $990', stack: 'Python, TypeScript, SQLite' },
+  { id: 'quercus-tracker', title: 'Quercus Course Tracker', card: 'Course deadlines, team of five', result: 'Took its animations from 34 to 65 updates a second on my Windows laptop', stack: 'Java, Swing, JUnit 5' },
 ];
-const places = [
-  'E.J. Pratt Library, U of T',
-  'U of T Web Development Club',
-  'School basketball tournament, Calgary',
-  'Mee Rae Learning & Development, Calgary',
+const jobs = [
+  { place: 'E.J. Pratt Library, U of T', line: 'I handle 25+ help desk requests a week from students and staff, and fix accessibility problems on the library’s web pages.' },
+  { place: 'U of T Web Development Club', line: 'I built the login page, in Next.js and React, for a planner that will replace a non-profit’s Excel schedules.' },
+  { place: 'School basketball tournament, Calgary', line: 'I built the tournament website in React, with live brackets and video for 150+ viewers at once, and led one other developer for two years.' },
+  { place: 'Mee Rae Learning & Development, Calgary', line: 'I answered 10+ inquiries a day, and kept in touch with 300+ parents in more than one language.' },
 ];
 const pictureFiles = '**/*.webp';
 
@@ -40,7 +41,7 @@ test.describe('what it says', () => {
         return copy.textContent!.replace(/\s+/g, ' ').trim();
       }),
     );
-    expect(texts).toEqual(cards.map(({ title, card }) => `${title} ${card}`));
+    expect(texts).toEqual(cards.map(({ title, card, result, stack }) => `${title} ${card} ${result} ${stack}`));
   });
 
   test('every card has a picture with words for it', async ({ page }) => {
@@ -52,8 +53,20 @@ test.describe('what it says', () => {
 
   test('lists four jobs, newest first', async ({ page }) => {
     const headings = page.locator('#experience h3');
-    await expect(headings).toHaveCount(places.length);
-    for (const [index, place] of places.entries()) await expect(headings.nth(index)).toContainText(place);
+    await expect(headings).toHaveCount(jobs.length);
+    for (const [index, { place }] of jobs.entries()) await expect(headings.nth(index)).toContainText(place);
+  });
+
+  test('says what was done in each job', async ({ page }) => {
+    const rows = page.locator('.job');
+    for (const [index, { line }] of jobs.entries()) await expect(rows.nth(index).getByText(line, { exact: true })).toBeVisible();
+  });
+
+  test('has a heading for each part', async ({ page }) => {
+    const headings = page.getByRole('main').getByRole('heading', { level: 2 });
+    await expect(headings).toHaveText(['Projects', 'Experience', 'About']);
+    // Big enough to see, unlike words that are only there for screen readers
+    for (const heading of await headings.all()) expect((await heading.boundingBox())!.height).toBeGreaterThan(20);
   });
 
   test('gives the facts and the ways to reach him', async ({ page }) => {
@@ -61,13 +74,14 @@ test.describe('what it says', () => {
     await expect(about.getByRole('term')).toHaveText(site.facts.map((fact) => fact.label));
     await expect(about.getByRole('definition')).toHaveText(site.facts.map((fact) => fact.text));
 
+    expect(site.seeking).toContain('summer 2027');
     await expect(page.getByText(site.seeking)).toBeVisible();
     const resumes = page.getByRole('link', { name: 'Resume' });
     await expect(resumes).toHaveCount(2);
     for (const resume of await resumes.all()) await expect(resume).toHaveAttribute('href', '/resume.pdf');
     const footer = page.getByRole('contentinfo').getByRole('link');
-    await expect(footer).toHaveText(['Creative side', 'GitHub', 'How this site is built']);
-    expect(await footer.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual(['/creative/', site.github, site.source]);
+    await expect(footer).toHaveText(['Email', 'GitHub', 'LinkedIn', 'Creative side', 'How this site is built']);
+    expect(await footer.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual([`mailto:${site.email}`, site.github, site.linkedin, '/creative/', site.source]);
     await expect(
       page.getByRole('link', { name: 'Creative, off. Go to the creative side', exact: true }),
     ).toHaveAttribute('href', '/creative/');
@@ -125,17 +139,18 @@ test.describe('how it fits', () => {
       const links = await page.getByRole('contentinfo').getByRole('link').evaluateAll((all) => all.map((link) => link.getBoundingClientRect().toJSON() as DOMRect));
       for (const [index, a] of links.entries()) {
         expect(a.left >= 0 && a.right <= width, `${width} px`).toBe(true);
-        // One line each
-        expect(a.height, `${width} px`).toBeLessThan(40);
-        for (const b of links.slice(index + 1)) expect(a.right + 20 <= b.left || a.bottom + 4 <= b.top, `${width} px`).toBe(true);
+        // One line each, and room for a finger
+        expect(a.height, `${width} px`).toBeGreaterThanOrEqual(44);
+        expect(a.height, `${width} px`).toBeLessThan(56);
+        for (const b of links.slice(index + 1)) expect(a.right + 20 <= b.left || a.bottom <= b.top, `${width} px`).toBe(true);
       }
     }
   });
 
-  test('the essentials show without scrolling', async ({ page, isMobile }) => {
-    test.skip(isMobile, 'for laptops');
+  test('the essentials show without scrolling', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(site.seeking)).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('banner').getByRole('link', { name: 'Resume' })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('heading', { name: 'PrecisionArena' })).toBeInViewport({ ratio: 1 });
   });
@@ -147,7 +162,7 @@ test.describe('how it fits', () => {
       await page.evaluate(() => document.fonts.ready);
       const { boxes, pageWidth, pageHeight } = await page.evaluate(() => ({
         // A block's contents count too: they can spill out of a box that stays in place
-        boxes: [...document.querySelectorAll('.hi, .card, .end')].map((block) => {
+        boxes: [...document.querySelectorAll('.hi > *, #projects h2, .card')].map((block) => {
           const parts = [block, ...block.children].map((part) => part.getBoundingClientRect());
           return {
             name: block.textContent!.trim().slice(0, 24),
@@ -176,12 +191,14 @@ test.describe('how it fits', () => {
 });
 
 test.describe('the bar', () => {
-  for (const width of [820, 390, 360, 320]) {
+  // Every place where it has the room, and otherwise a menu with all of them
+  const every = ['Henry', 'Projects', 'Experience', 'About', 'Resume', 'Contact'];
+  for (const [width, words] of [[820, every], [641, every], [640, ['Menu', 'Resume', 'Contact']], [390, ['Menu', 'Resume', 'Contact']], [360, ['Menu', 'Resume', 'Contact']], [320, ['Menu', 'Resume', 'Contact']]] as const) {
     test(`its words sit in the middle of their boxes at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 740 });
       await page.goto('/');
       await page.evaluate(() => document.fonts.ready);
-      const spaces = await page.locator('.bar nav a, .side > a:first-child, .side > button').evaluateAll((all) =>
+      const spaces = await page.locator('.bar nav :is(a, button), .side > a:first-child, .side > button').evaluateAll((all) =>
         all.filter((item) => (item as HTMLElement).offsetWidth).map((item) => {
           const words = document.createRange();
           words.selectNodeContents(item);
@@ -189,17 +206,117 @@ test.describe('the bar', () => {
           return { name: item.textContent, before: text.left - box.left, after: box.right - text.right };
         }),
       );
-      expect(spaces).toHaveLength(4);
+      expect(spaces.map(({ name }) => name)).toEqual(words);
       for (const { name, before, after } of spaces) {
         expect(before, name!).toBeGreaterThan(3);
         expect(Math.abs(before - after), name!).toBeLessThan(1);
       }
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      // The switch says what it switches, at any width
+      await expect(page.locator('.switch').getByText('Creative')).toBeVisible();
+      expect((await page.locator('.switch .word').boundingBox())!.width).toBeGreaterThan(40);
+      // All in one row
+      expect((await page.locator('.side').boundingBox())!.y).toBe((await page.locator('.bar nav').boundingBox())!.y);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
     });
   }
 
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`the knob stands out from its track in the ${colorScheme} theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/');
+      const [dot, around, edge] = await page.locator('.knob').evaluate((knob) => {
+        const { backgroundColor, boxShadow } = getComputedStyle(knob);
+        const colors = [backgroundColor, getComputedStyle(knob.parentElement!).backgroundColor, boxShadow.match(/rgb\(.*?\)/)?.[0] ?? backgroundColor];
+        return colors.map((color) => `#${color.match(/\d+/g)!.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, '0')).join('')}`) as [string, string, string];
+      });
+      // By itself, or because its ring stands out from both
+      expect(Math.max(contrast(dot, around), Math.min(contrast(edge, around), contrast(edge, dot)))).toBeGreaterThanOrEqual(3);
+    });
+
+  // What WCAG 1.4.12 asks for: a visitor's own spacing takes nothing away
+  for (const width of [375, 320])
+    test(`words with more space between them still fit at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto('/');
+      await page.addStyleTag({ content: '* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; } p { margin-bottom: 2em !important; }' });
+      await page.evaluate(() => document.fonts.ready);
+      const spills = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('h1, h2, .hi p, .bar nav button, .side > :is(a, button)')]
+          .filter((el) => el.offsetWidth)
+          .filter((el) => {
+            const words = document.createRange();
+            words.selectNodeContents(el);
+            const [text, box] = [words.getBoundingClientRect(), el.getBoundingClientRect()];
+            return text.right > box.right + 1 || text.left < box.left - 1 || text.right > innerWidth;
+          })
+          .map((el) => el.textContent!.trim()),
+      );
+      expect(spills).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    });
+
+  test.describe('its menu', () => {
+    test.use({ viewport: { width: 360, height: 740 } });
+    const button = (page: Page) => page.getByRole('button', { name: 'Menu' });
+    const list = (page: Page) => page.locator('#places');
+
+    test('has every place, goes there and marks it', async ({ page }) => {
+      await page.goto('/');
+      await expect(list(page)).toBeHidden();
+      for (const [name, id] of [['Experience', 'experience'], ['About', 'about'], ['Projects', 'projects']] as const) {
+        await button(page).click();
+        await expect(list(page).getByRole('link')).toHaveText(['Henry', 'Projects', 'Experience', 'About']);
+        await expect(list(page)).toBeInViewport({ ratio: 1 });
+        await list(page).getByRole('link', { name }).click();
+        await expect(list(page)).toBeHidden();
+        await expect(page.locator(`#${id}`)).toBeInViewport();
+        await expect(page.locator('.bar nav [aria-current]')).toHaveText([name]);
+      }
+    });
+
+    test('marks the part being read', async ({ page }) => {
+      await page.goto('/');
+      const current = page.locator('.bar nav [aria-current]');
+      await expect(current).toHaveText(['Henry']);
+      for (const [id, name] of [['experience', 'Experience'], ['about', 'About'], ['projects', 'Projects']] as const) {
+        await page.locator(`#${id}`).evaluate((section) => section.scrollIntoView({ behavior: 'instant' }));
+        await expect(current).toHaveText([name]);
+      }
+    });
+
+    test('closes with Escape, and gives the focus back', async ({ page }) => {
+      await page.goto('/projects/wintrade/');
+      await button(page).click();
+      await list(page).getByRole('link', { name: 'About' }).focus();
+      await page.keyboard.press('Escape');
+      await expect(list(page)).toBeHidden();
+      await expect(button(page)).toBeFocused();
+    });
+
+    test('goes away when the bar has room for every place', async ({ page }) => {
+      await page.goto('/');
+      await button(page).click();
+      await expect(list(page)).toBeVisible();
+      await page.setViewportSize({ width: 800, height: 740 });
+      await expect(button(page)).toBeHidden();
+      const [bar, link] = [(await page.locator('.bar nav').boundingBox())!, (await page.locator('.bar nav').getByRole('link', { name: 'About' }).boundingBox())!];
+      expect(link.y).toBeGreaterThanOrEqual(bar.y);
+      expect(link.y + link.height).toBeLessThanOrEqual(bar.y + bar.height);
+    });
+
+    test.describe('without JavaScript', () => {
+      test.use({ javaScriptEnabled: false });
+      test('works too', async ({ page }) => {
+        await page.goto('/projects/wintrade/');
+        await button(page).click();
+        await list(page).getByRole('link', { name: 'Experience' }).click();
+        await expect(page).toHaveURL(/\/#experience$/);
+      });
+    });
+  });
+
   test('shows where you are', async ({ page, isMobile }) => {
-    test.skip(isMobile, 'phones have no Experience link');
+    test.skip(isMobile, 'phones have a menu instead');
     await page.goto('/');
     await expect(currentLinks(page)).toHaveText(['Henry']);
     await page.locator('#experience').evaluate((section) => section.scrollIntoView());
@@ -244,7 +361,7 @@ test.describe('the bar', () => {
         from,
       );
 
-    test.beforeEach(({ isMobile }) => test.skip(isMobile, 'phones have no Experience or About link'));
+    test.beforeEach(({ isMobile }) => test.skip(isMobile, 'phones have a menu instead'));
 
     test('is marked at once, without stopping at the links between', async ({ page }) => {
       await page.goto('/');
@@ -292,45 +409,24 @@ test.describe('the bar', () => {
     });
   });
 
-  test('marks Projects when asked for, even with the first one already in view', async ({ page }) => {
+  test('Projects lands on its heading, wherever it was asked for', async ({ page, isMobile }) => {
+    const ask = async () => {
+      if (isMobile) await page.getByRole('button', { name: 'Menu' }).click();
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Projects' }).click();
+    };
+    const heading = page.getByRole('heading', { name: 'Projects', exact: true });
+    const topOf = () => heading.evaluate((el) => el.getBoundingClientRect().top - document.querySelector('.bar .wrap')!.getBoundingClientRect().bottom);
     await page.goto('/');
-    await page.getByRole('link', { name: 'Projects' }).click();
-    await expect(currentLinks(page)).toHaveText(['Projects']);
-    await page.getByRole('link', { name: 'Henry', exact: true }).click();
-    await expect(currentLinks(page)).toHaveText(['Henry']);
-
-    // From the end of the page, the way up passes the other sections first
-    await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
-    await page.getByRole('link', { name: 'Projects' }).click();
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
-    await expect(currentLinks(page)).toHaveText(['Projects']);
-  });
-
-  test('forgets that Projects was asked for once the visitor scrolls away', async ({ page, isMobile }) => {
-    // WebKit has no wheel to send to a phone. There, a finger touches the page before it moves.
-    const move = (distance: number) =>
-      isMobile
-        ? page.evaluate((top) => {
-            document.body.dispatchEvent(new Event('touchstart', { bubbles: true }));
-            scrollBy({ top, behavior: 'instant' });
-          }, distance)
-        : page.mouse.wheel(0, distance);
-    // The page hears of its scrolling once a frame. Read in a frame, it has heard of this move, and the next can't cancel it out.
-    const place = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => done(scrollY))));
-    const projects = page.getByRole('link', { name: 'Projects' });
-    await page.goto('/');
-    await projects.click();
-    await expect(currentLinks(page)).toHaveText(['Projects']);
-
-    await move(1200);
-    await expect.poll(place).toBeGreaterThan(1000);
-    await move(-3000);
-    await expect.poll(place).toBe(0);
-    await expect(currentLinks(page)).toHaveText(['Henry']);
-
-    // The address already ends in #projects by now, and asking again still counts
-    await projects.click();
-    await expect(currentLinks(page)).toHaveText(['Projects']);
+    for (const start of ['top', 'end']) {
+      await page.evaluate((start) => scrollTo({ top: start === 'top' ? 0 : document.body.scrollHeight, behavior: 'instant' }), start);
+      const before = await page.evaluate(() => scrollY);
+      await ask();
+      // Just under the bar: from 0 to 40px below it
+      await expect.poll(async () => Math.abs((await topOf()) - 20), { message: `from the ${start}` }).toBeLessThanOrEqual(20);
+      expect(await page.evaluate(() => scrollY)).not.toBe(before);
+      await expect(page.locator('.bar nav [aria-current]')).toHaveText(['Projects']);
+      await expect(page.getByRole('heading', { name: 'PrecisionArena' })).toBeInViewport({ ratio: 1 });
+    }
   });
 
   test('Contact opens, copies and closes', async ({ page }) => {
@@ -344,26 +440,32 @@ test.describe('the bar', () => {
     await page.goto('/');
 
     const contact = page.getByRole('button', { name: 'Contact' });
-    const address = page.getByRole('button', { name: site.email });
+    // It says what a press does, and not only the address
+    const address = page.getByRole('button', { name: `Copy email address, ${site.email}`, exact: true });
+    const status = page.locator('.bar').getByRole('status');
     await expect(address).toBeHidden();
     await contact.click();
     await expect(address).toBeVisible();
-    await expect(page.locator('.menu').getByRole('link')).toHaveText(['GitHub', 'LinkedIn']);
+    await expect(page.locator('#contact-menu').getByRole('link')).toHaveText(['GitHub', 'LinkedIn']);
     await expect(async () => {
       const button = (await contact.boundingBox())!;
-      const menu = (await page.locator('.menu').boundingBox())!;
+      const menu = (await page.locator('#contact-menu').boundingBox())!;
       const middle = button.x + button.width / 2;
       expect(menu.y).toBeGreaterThanOrEqual(button.y + button.height);
       expect(menu.y).toBeLessThan(button.y + button.height + 20);
       expect(menu.x).toBeLessThan(middle);
       expect(menu.x + menu.width).toBeGreaterThan(middle);
     }).toPass({ timeout: 2000 });
-    await expect(page.locator('.menu')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#contact-menu')).toBeInViewport({ ratio: 1 });
 
+    await expect(status).toHaveText('');
     await address.click();
-    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+    await expect(page.locator('.copy').getByText('Copied')).toBeVisible();
+    await expect(status).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(site.email);
-    await expect(address).toBeVisible();
+    await expect(page.locator('.copy').getByText(site.email)).toBeVisible();
+    // Empty again, so a second copy is read out too
+    await expect(status).toHaveText('');
 
     await page.keyboard.press('Escape');
     await expect(address).toBeHidden();
@@ -373,7 +475,7 @@ test.describe('the bar', () => {
   test('clicking away from Contact leaves the keyboard with the page', async ({ page }) => {
     await page.goto('/');
     const contact = page.getByRole('button', { name: 'Contact' });
-    const menu = page.locator('.menu');
+    const menu = page.locator('#contact-menu');
     await contact.click();
     await expect(menu).toBeVisible();
     // The empty margin beside the greeting
@@ -390,7 +492,7 @@ test.describe('the bar', () => {
     test.skip(isMobile, 'for laptops');
     await page.goto('/');
     const reached: string[] = [];
-    const wanted = ['Henry', 'Projects', 'Experience', 'About', 'Resume', 'Contact', 'Creative, off. Go to the creative side'];
+    const wanted = ['Skip to content', 'Henry', 'Projects', 'Experience', 'About', 'Resume', 'Contact', 'Creative, off. Go to the creative side', 'Resume'];
     const focused = page.locator(':focus');
     for (let i = 0; i < wanted.length; i++) {
       await page.keyboard.press('Tab');
@@ -416,20 +518,41 @@ test.describe('the bar', () => {
       await expect(mail).toHaveAttribute('href', `mailto:${site.email}`);
       const links = { GitHub: site.github, LinkedIn: 'https://www.linkedin.com/in/henry-koh-9b42743b7/' };
       for (const [name, href] of Object.entries(links)) {
-        const link = page.locator('.menu').getByRole('link', { name });
+        const link = page.locator('#contact-menu').getByRole('link', { name });
         await expect(link).toBeInViewport({ ratio: 1 });
         await expect(link).toHaveAttribute('href', href);
       }
-      await expect(page.getByRole('button', { name: site.email })).toBeHidden();
+      await expect(page.locator('.copy')).toBeHidden();
     });
 
-    test('the current link has its own ground', async ({ page }) => {
+    test('the current link has its own ground', async ({ page, isMobile }) => {
+      test.skip(isMobile, 'phones have a menu instead');
       await page.goto('/');
       await expect(currentLinks(page)).toHaveText(['Henry']);
       await expect(currentLinks(page)).toHaveCSS('background-color', 'rgb(246, 242, 233)');
       await expect(page.locator('.glide')).toBeHidden();
     });
   });
+});
+
+test("a wide font that stands in for the page's own doesn't move what comes after the greeting", async ({ page, isMobile }) => {
+  test.skip(isMobile, 'for laptops');
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  for (const width of [1366, 1100, 900]) {
+    await page.setViewportSize({ width, height: 650 });
+    const [own, standIn] = await page.evaluate(() => {
+      const root = document.documentElement;
+      const place = () => document.querySelector('.grid')!.getBoundingClientRect().top + scrollY;
+      const own = place();
+      // Linux has no Times New Roman, and what it has instead is about as wide as this
+      root.style.setProperty('--font-formal', 'Georgia, serif');
+      const standIn = place();
+      root.style.removeProperty('--font-formal');
+      return [own, standIn];
+    });
+    expect(standIn, `${width}px`).toBeCloseTo(own!, 0);
+  }
 });
 
 test.describe('pictures', () => {
@@ -452,6 +575,27 @@ test.describe('pictures', () => {
     expect(uncovering.width).toBeGreaterThan(0);
     expect(uncovering.time).toBeLessThan(1500);
     await expect(first(page).locator('.wait')).toHaveCount(0);
+  });
+
+  test("moving over a card doesn't move the page", async ({ page, isMobile }) => {
+    test.skip(isMobile, 'for pointers');
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    for (const card of await page.locator('.card').all())
+      for (const past of [60, 200]) {
+        await page.mouse.move(2, 2);
+        const y = await card.evaluate((el, past) => {
+          scrollTo({ top: el.getBoundingClientRect().top + scrollY + past, behavior: 'instant' });
+          return scrollY;
+        }, past);
+        const box = (await card.boundingBox())!;
+        await page.mouse.move(box.x + 100, box.y + past + 100);
+        // The picture grows for half a second, and shrinks as long
+        await page.waitForTimeout(600);
+        await page.mouse.move(2, 2);
+        await page.waitForTimeout(600);
+        expect(await page.evaluate(() => scrollY)).toBeCloseTo(y, 1);
+      }
   });
 
   test('a ready picture just shows', async ({ page }) => {
@@ -516,7 +660,7 @@ test.describe('pictures', () => {
 });
 
 test.describe('the Resume button', () => {
-  const button = (page: Page) => page.locator('.end').getByRole('link', { name: 'Resume' });
+  const button = (page: Page) => page.locator('.ask').getByRole('link', { name: 'Resume' });
   const shift = (page: Page) =>
     button(page).evaluate((link) => {
       const { e, f } = new DOMMatrix(getComputedStyle(link).transform);

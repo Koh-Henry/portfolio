@@ -9,7 +9,7 @@ const projects = [
   { id: 'quercus-tracker', title: 'Quercus Course Tracker', line: 'Every deadline on one calendar. I built the tasks and animations, in a team of five.', ground: '#BFDDF5', ink: '#0D1628' },
 ];
 const jobs = [
-  { place: 'E.J. Pratt Library', role: 'Technical Support & Development Student Assistant', line: 'Help desk and web pages.', dates: 'Sep 2026 – now' },
+  { place: 'E.J. Pratt Library', role: 'Technical Support & Development Student Assistant', line: 'Over 25 help desk requests a week.', dates: 'Sep 2026 – now' },
   { place: 'Web Dev Club', role: 'Developer', line: 'A weekly planner for a non-profit.', dates: 'Sep 2026 – now' },
   { place: 'School Basketball', role: 'Director of Development and Lead Developer', line: 'Live brackets and video for over 150 viewers.', dates: 'Sep 2023 – May 2025' },
   { place: 'Mee Rae Learning', role: 'Office Secretary', line: 'Contact for over 300 parents.', dates: 'Jul 2023 – Aug 2024' },
@@ -31,6 +31,9 @@ const closing = site.seeking;
 
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(', ')})`;
 const article = (page: Page, id: string) => page.locator(`article[data-project="${id}"]`);
+/** The projects a visitor sees now. The others are there too, for screen readers. */
+const shown = (page: Page) =>
+  page.locator('article').evaluateAll((all) => all.filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((el) => (el as HTMLElement).dataset.project));
 const drawing = (page: Page, id: string) => page.locator(`svg[data-inside-of="${id}"]`);
 const contact = (page: Page) => page.locator('#contact');
 
@@ -73,7 +76,7 @@ test.describe('without JavaScript', () => {
     }
 
     await expect(contact(page).getByText(closing)).toBeVisible();
-    const links = { Resume: '/resume.pdf', Email: `mailto:${site.email}`, GitHub: site.github };
+    const links = { Resume: '/resume.pdf', Email: `mailto:${site.email}`, GitHub: site.github, LinkedIn: site.linkedin! };
     for (const [name, href] of Object.entries(links))
       await expect(contact(page).getByRole('link', { name })).toHaveAttribute('href', href);
   });
@@ -136,7 +139,8 @@ type Box = { name: string; left: number; right: number; top: number; bottom: num
 
 const boxes = (page: Page, selector: string): Promise<Box[]> =>
   page.locator(selector).evaluateAll((all) =>
-    all.filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => {
+    // Projects that wait their turn are there for screen readers, and drawn by nobody
+    all.filter((el) => el.checkVisibility({ visibilityProperty: true }) && getComputedStyle(el.closest('article') ?? el).opacity !== '0').map((el) => {
       const { left, right, top, bottom } = el.getBoundingClientRect();
       return { name: el.textContent!.trim().slice(0, 24) || el.tagName, left, right, top, bottom };
     }),
@@ -211,8 +215,7 @@ test.describe('the first frame', () => {
       expect(await page.evaluate(() => (window as unknown as { firstFrame: string }).firstFrame)).toBe(`${index}`);
 
       const { id, title, ground, ink } = projects[index]!;
-      await expect(page.locator('article:visible')).toHaveCount(1);
-      await expect(article(page, id)).toBeVisible();
+      expect(await shown(page)).toEqual([id]);
       await expect(page.locator('.slab img:visible')).toHaveCount(1);
       await expect(page.locator(`img[data-front="${id}"]`)).toBeVisible();
       for (const el of [article(page, id), page.locator('.view')]) {
@@ -243,7 +246,7 @@ test('with JavaScript, nothing meant for visitors without it shows', async ({ pa
   await open(page);
   await expect(page.locator('noscript').filter({ visible: true })).toHaveCount(0);
   expect(await page.locator('main').innerText()).not.toMatch(/<\w/);
-  await expect(page.getByRole('button', { name: 'Target' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start the 15-second aim round' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play, 15 seconds' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Look inside PrecisionArena' })).toBeVisible();
 });
@@ -268,8 +271,8 @@ test.describe('the stage', () => {
       await page.setViewportSize({ width, height });
       for (const { id, title } of projects) {
         await open(page, `/creative/#${id}`);
-        await expect(article(page, id)).toBeVisible();
-        await expectApart(page, '.bar nav, article h2 span, .slab, .cap p, .cap .pill, .pips');
+        expect(await shown(page)).toEqual([id]);
+        await expectApart(page, '.bar nav, .switch, article h2 span, .slab, .cap p, .cap .pill, .pips');
         const inView = await boxes(page, 'article h2 span, .slab, .cap p, .cap .pill');
         expect(inView).toHaveLength(5);
         for (const box of inView) {
@@ -321,12 +324,37 @@ test.describe('the stage', () => {
       // The closing's words fade in
       await expect.poll(() => focused.evaluate((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))).toBe(true);
       reached.push(await focused.evaluate((el) => el.ariaLabel ?? el.textContent!.trim()));
-      if (reached.at(-1) === 'GitHub') break;
+      if (reached.at(-1) === 'LinkedIn') break;
     }
     expect(reached).toEqual([
-      'Projects', 'Experience', 'Resume', 'Creative, on. Go to the formal side', 'Target', 'Play, 15 seconds',
-      ...projects.flatMap(({ title }) => [`Look inside ${title}`, `Open ${title}`]), ...projects.map(({ title }) => title), 'Resume', 'Email', 'GitHub',
+      'Skip to content', 'Projects', 'Experience', 'Resume', 'Creative, on. Go to the formal side', 'Start the 15-second aim round', 'Play, 15 seconds',
+      ...projects.flatMap(({ title }) => [`Look inside ${title}`, `Open ${title}`]), ...projects.map(({ title }) => title), 'Resume', 'Email', 'GitHub', 'LinkedIn',
     ]);
+  });
+
+  test('a screen reader finds every project, in order, whichever is on screen', async ({ page }) => {
+    for (const { id } of projects) {
+      await open(page, `/creative/#${id}`);
+      expect(await shown(page)).toEqual([id]);
+      // These leave out what's hidden from screen readers
+      const stage = page.locator('#projects');
+      await expect(stage.getByRole('heading', { level: 2 })).toHaveText(projects.map(({ title }) => title));
+      await expect(stage.getByRole('link', { name: /^Open / })).toHaveCount(projects.length);
+      await expect(stage.getByRole('button', { name: /^Look inside / })).toHaveCount(projects.length);
+      for (const { line } of projects) await expect(stage.getByRole('paragraph').filter({ hasText: line })).toHaveCount(1);
+    }
+  });
+
+  test('a mouse never meets a project that waits its turn', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'for laptops');
+    await open(page, `/creative/#${projects[1]!.id}`);
+    const { x, y, width, height } = (await article(page, projects[1]!.id).locator('.cap').boundingBox())!;
+    const met = await page.evaluate(([x, y, width, height]) => {
+      const found = new Set<string | undefined>();
+      for (let part = 0; part <= 1; part += 0.05) found.add(document.elementFromPoint(x! + 1 + (width! - 2) * part, y! + height! / 2)?.closest<HTMLElement>('article')?.dataset.project);
+      return [...found].filter(Boolean);
+    }, [x, y, width, height]);
+    expect(met).toEqual([projects[1]!.id]);
   });
 });
 
@@ -389,7 +417,7 @@ test.describe('in a window too small to hold a project', () => {
       await page.setViewportSize({ width, height });
       for (const { id, title } of projects) {
         await open(page, `/creative/#${id}`);
-        await expect(page.locator('article:visible')).toHaveCount(1);
+        expect(await shown(page)).toEqual([id]);
         await expectApart(page, '.bar nav a, article h2 span, .cap p, .cap .pill, .pips');
         const all = await boxes(page, 'article h2 span, .cap p, .cap .pill');
         expect(all).toHaveLength(4);
@@ -462,7 +490,7 @@ test.describe('with larger text', () => {
               };
               const words = '.bar a, #henry b, .foot p, .go, article h2 span, .cap p, .cap .pill, .row h3, .row b, .row span, .last h2, .acts a';
               const shown = [...document.querySelectorAll(`${words}, .track, .dot, .slab`)]
-                .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+                .filter((el) => el.checkVisibility({ visibilityProperty: true }) && getComputedStyle(el.closest('article') ?? el).opacity !== '0')
                 .map((el) => {
                   const box = el.getBoundingClientRect();
                   const text = el.matches(words) ? textBox(el) : box;
@@ -575,6 +603,42 @@ test.describe('look inside', () => {
         expect(problems, id).toEqual([]);
       }
     });
+  }
+});
+
+test('the switch says what it switches, clear of the links', async ({ page }) => {
+  for (const [width, height] of [[760, 700], [430, 740], [390, 740], [375, 667], [360, 740], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    const word = page.locator('.switch').getByText('Creative');
+    await expect(word).toBeVisible();
+    expect((await word.boundingBox())!.width, `${width} wide`).toBeGreaterThan(40);
+    const [links, control] = [(await page.locator('.bar nav').boundingBox())!, (await page.locator('.switch').boundingBox())!];
+    expect(control.x - (links.x + links.width), `${width} wide`).toBeGreaterThanOrEqual(12);
+    expect(control.x + control.width).toBeLessThanOrEqual(width);
+  }
+});
+
+// What WCAG 1.4.12 asks for: a visitor's own spacing takes nothing away
+test('words in the bar with more space between their letters keep apart', async ({ page }) => {
+  for (const width of [430, 390, 375, 360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    await open(page);
+    await page.addStyleTag({ content: '* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; } p { margin-bottom: 2em !important; }' });
+    const { words, barHeight } = await page.evaluate(() => ({
+      words: [...document.querySelectorAll('.bar nav a, .switch .word, .switch .track')].map((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        const { left, right, top, bottom } = (el.matches('.track') ? el : text).getBoundingClientRect();
+        return { name: el.textContent!.trim() || 'track', left, right, top, bottom };
+      }),
+      barHeight: document.querySelector('.bar')!.getBoundingClientRect().height,
+    }));
+    expect(words.map(({ name }) => name)).toEqual(['Projects', 'Experience', 'Resume', 'Creative', 'track']);
+    for (const [index, a] of words.entries()) {
+      expect(a.left >= 0 && a.right <= width && a.top >= 0 && a.bottom <= barHeight, `${a.name} in the bar at ${width}`).toBe(true);
+      for (const b of words.slice(index + 1)) expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${a.name} and ${b.name} at ${width}`).toBe(true);
+    }
   }
 });
 
@@ -740,7 +804,7 @@ test.describe('the last screen', () => {
     test.skip(isMobile, 'for laptops');
     await open(page);
     await page.locator('.pips a').last().focus();
-    for (const name of ['Resume', 'Email', 'GitHub']) {
+    for (const name of ['Resume', 'Email', 'GitHub', 'LinkedIn']) {
       await page.keyboard.press('Tab');
       await expect(contact(page).getByRole('link', { name })).toBeFocused();
       await expectWhole(page);
@@ -766,7 +830,7 @@ test.describe('the last screen', () => {
 
 test.describe('buttons lean toward the cursor', () => {
   const cases = [
-    { side: 'formal', path: '/', selector: '.end a', share: 0.12 },
+    { side: 'formal', path: '/', selector: '.ask a', share: 0.12 },
     { side: 'creative', path: '/creative/', selector: 'article[data-project="precision-arena"] .cap a', share: 0.22 },
   ];
   for (const { side, path, selector, share } of cases) {

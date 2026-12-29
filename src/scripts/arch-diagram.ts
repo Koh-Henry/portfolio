@@ -152,6 +152,7 @@ function mountScroller(sheet: HTMLElement) {
   let sentAt = -Infinity;
   let isWatched = false;
   let width = page.clientWidth;
+  let windowWidth = innerWidth;
 
   const isScrolling = () => Math.abs(scrollY - goal) > 2 && performance.now() - sentAt < 1000;
   const isUnderDiagram = () => sheet.getBoundingClientRect().left < diagram.firstElementChild!.getBoundingClientRect().right;
@@ -194,15 +195,20 @@ function mountScroller(sheet: HTMLElement) {
     /** Turning a phone moves everything. A part the visitor was looking at comes back into view. */
     whenTurned(current: () => HTMLElement | undefined) {
       addEventListener('scroll', () => {
+        // Turning the phone can scroll the page too, when only the window or only the page has its new width.
+        // The visitor hasn't left the part then.
+        if (page.clientWidth !== width || innerWidth !== windowWidth) return;
         const part = current();
         if (part && !isScrolling()) isWatched = isClear(part);
       }, { passive: true });
-      addEventListener('resize', () => {
+      // A resize event can come while the page still has its old width, and no other follows. This waits for the new one.
+      new ResizeObserver(() => {
         if (page.clientWidth === width) return;
         width = page.clientWidth;
+        windowWidth = innerWidth;
         const part = current();
         if (part && isWatched) show(part, 'instant');
-      });
+      }).observe(page);
     },
   };
 }
