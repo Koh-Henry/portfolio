@@ -177,9 +177,13 @@ test("each job's dates have a line of their own", async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/creative/');
     await page.evaluate(() => document.fonts.ready);
-    for (const [index, { dates }] of jobs.entries()) {
+    for (const [index, { role, line, dates }] of jobs.entries()) {
       const row = page.locator('#work .row').nth(index);
-      expect(await row.locator('p').evaluate(linesOf), `${width} × ${height}`).toContain(dates);
+      const lines = await row.locator('p').evaluate(linesOf);
+      expect(lines, `${width} × ${height}`).toContain(dates);
+      // No word is left alone under its line
+      for (const words of [role, line].filter((words) => words.includes(' '))) expect(lines, `${width} × ${height}`).not.toContain(words.split(' ').at(-1));
+      if (width >= 1024) expect(lines).toContain(line);
       expect(await row.locator('p').evaluate((p) => p.scrollWidth - p.clientWidth)).toBe(0);
     }
   }

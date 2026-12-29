@@ -193,9 +193,10 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
 
 /* 3. Experience */
 .work { position: relative; padding-block: clamp(110px, 16vh, 150px) clamp(70px, 12vh, 120px); }
-.row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(19em, 45%)); gap: 4px 32px; align-items: end; padding: clamp(14px, 2.2vh, 22px) 0; border-top: 2px solid var(--i); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(20.5em, 45%)); gap: 4px 32px; align-items: end; padding: clamp(14px, 2.2vh, 22px) 0; border-top: 2px solid var(--i); }
 .row:last-child { border-bottom: 2px solid var(--i); }
 .row h3 { font-size: min(5.4vw, 4.75rem); line-height: .95; font-weight: 900; font-stretch: 60%; white-space: nowrap; transition: font-stretch .45s var(--spring); }
+.row p { text-wrap: balance; }
 .row b { display: block; font-weight: 700; }
 .row span { display: block; }
 @media (hover: hover) {
