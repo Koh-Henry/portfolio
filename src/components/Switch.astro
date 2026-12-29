@@ -1,0 +1,15 @@
+---
+interface Props {
+  href: string;
+  /** On is the creative side */
+  on: boolean;
+}
+
+const { href, on } = Astro.props;
+const label = on ? 'Creative, on. Go to the formal side' : 'Creative, off. Go to the creative side';
+---
+
+<a class="switch" href={href} aria-label={label}>
+  <span class="word">Creative</span>
+  <span class="track"><i class="knob"></i></span>
+</a>

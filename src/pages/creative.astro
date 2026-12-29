@@ -1,0 +1,179 @@
+---
+import { getCollection } from 'astro:content';
+import { Image } from 'astro:assets';
+import PullLink from '../components/PullLink.astro';
+import PullScript from '../components/PullScript.astro';
+import Slab from '../components/Slab.astro';
+import Switch from '../components/Switch.astro';
+import { site } from '../data/site';
+import Page from '../layouts/Page.astro';
+import { nameWidth } from '../lib/name-width';
+import { visibleProjects } from '../lib/projects';
+
+const [, role, school] = site.greeting;
+// What the page itself says: the line under the name, and the last screen
+const description = `${site.name}. ${role}. ${school}. ${site.seeking}`;
+const projects = visibleProjects(await getCollection('projects'));
+const jobs = (await getCollection('experience')).sort((a, b) => a.data.order - b.data.order);
+
+// Colors, and which project shows, follow the content files
+const projectRules = projects
+  .map(({ id, data: { palette } }, index) => {
+    const current = `.js [data-current="${index}"]`;
+    const colors = `--g:${palette.ground};--i:${palette.ink};--o:${palette.dot};--x:${palette.onDot}`;
+    // On paper the bar is at the top of the page, whatever it was over on screen
+    return `[data-project="${id}"],${current}{${colors}}
+@media screen{.bar[data-over="${id}"]{${colors}}}
+${current} :is([data-project="${id}"],[data-front="${id}"],[data-inside-of="${id}"]){visibility:visible;opacity:1;pointer-events:auto}
+${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
+  })
+  .join('\n');
+---
+
+<Page title="Henry Koh, the creative side" description={description} look="creative">
+  <style is:inline slot="head" set:html={projectRules}></style>
+
+  <header class="bar gut">
+    <nav aria-label="Main">
+      <a href="#projects">Projects</a>
+      <a href="#work">Experience</a>
+      <a href="/resume.pdf">Resume</a>
+    </nav>
+    <Switch href="/" on={true} />
+  </header>
+
+  <main>
+    <section class="hero" id="henry" data-phase="ready" aria-label="Henry">
+      <canvas class="needs-js" data-dust aria-hidden="true"></canvas>
+      <div class="title">
+        <h1><span class="sr">Henry</span><span aria-hidden="true" class="name"><b>H</b><b>E</b><b>N</b><b>R</b><b>Y</b></span></h1>
+        <button type="button" class="dot needs-js" data-dot aria-label="Target"></button>
+        <noscript><i class="dot"></i></noscript>
+      </div>
+      <div class="result" data-result hidden>
+        <svg class="glass" viewBox="0 0 200 200" role="img">
+          <clipPath id="glass"><circle cx="100" cy="100" r="96" /></clipPath>
+          <path clip-path="url(#glass)" />
+          <circle cx="100" cy="100" r="96" />
+          <text x="100" y="119" text-anchor="middle" data-accuracy></text>
+        </svg>
+        <p data-score></p>
+        <a href="/projects/precision-arena/">See the real game</a>
+      </div>
+      <div class="foot gut">
+        {/* On the result the big letters are away, so the styles show the name here */}
+        <p data-line><span class="who">{site.name}, </span><span class="role">{role}</span><br />{school}</p>
+        <p class="tally" data-tally></p>
+        <p class="hint needs-js" data-hint><span>Throw the letters. <br /></span>Hit the dot.</p>
+        <button type="button" class="go needs-js" data-go><i aria-hidden="true"></i><span>Play, 15 seconds</span></button>
+      </div>
+      {/* Screen readers hear the start and the result here. The tally changes too fast to read out. */}
+      <p class="sr" role="status"></p>
+      <i class="cover"></i>
+    </section>
+
+    <section class="stage" id="projects" aria-label="Projects" style={`--count:${projects.length}`}>
+      {projects.map(({ id }, index) => <i class="stop" id={id} style={`--n:${index}`} />)}
+      <div class="view" data-current="0">
+        {
+          projects.map(({ id, data: { title, line, hero, front } }, index) => (
+            <article data-project={id} style={`--n:${index}`}>
+              <h2 class="gut">
+                <span style={`--narrow:${nameWidth(title, 1)};--wide:${nameWidth(title, 2)}`}>{title}</span>
+              </h2>
+              <noscript>
+                <Image
+                  src={hero?.src ?? front!}
+                  alt={hero?.alt ?? ''}
+                  widths={[480, 800, 1200, 1600]}
+                  sizes="(max-width: 760px) 92vw, 62vw"
+                  loading="lazy"
+                />
+              </noscript>
+              <div class="cap gut">
+                <p>{line}</p>
+                <div>
+                  <button type="button" class="pill hollow" data-look="Look inside" aria-label={`Look inside ${title}`}>Look inside</button>
+                  <PullLink class="pill odd" pull="strong" href={`/projects/${id}/`} aria-label={`Open ${title}`}>Open</PullLink>
+                </div>
+              </div>
+            </article>
+          ))
+        }
+        <Slab projects={projects} />
+        <nav class="pips" aria-label="Pick a project">
+          {projects.map(({ id, data }) => <a href={`#${id}`} aria-label={data.title}></a>)}
+        </nav>
+        <i class="cover"></i>
+      </div>
+    </section>
+    {/*
+      Before the first paint, so a link to a project never flashes the first one, and the layout never changes in sight.
+      The ruler is as tall as the window with a phone's toolbar showing. A project needs 20em of that.
+      Some browsers draw a frame before the stage's own script has run, so the first colors of the bar are set here too.
+    */}
+    <i class="ruler"></i>
+    <script is:inline>
+      {
+        const [bar, stage, view, ruler] = ['.bar', '.stage', '.view', '.ruler'].map((name) => document.querySelector(name));
+        const root = document.documentElement;
+        const measure = () => root.classList.toggle('tall', ruler.offsetHeight >= 20 * parseFloat(getComputedStyle(root).fontSize));
+        addEventListener('resize', measure);
+        // The event can come before the ruler has its new size
+        new ResizeObserver(measure).observe(ruler);
+        measure();
+
+        const stops = [...document.querySelectorAll('.stop')];
+        const index = stops.findIndex((stop) => `#${stop.id}` === location.hash);
+        if (index >= 0) {
+          view.dataset.current = index;
+          requestAnimationFrame(function color() {
+            const { top, bottom } = stage.getBoundingClientRect();
+            if (top < 1 && bottom > bar.offsetHeight) bar.dataset.over = stops[index].id;
+            if (document.readyState === 'loading') requestAnimationFrame(color);
+          });
+        }
+      }
+    </script>
+
+    <section class="work gut" id="work" aria-label="Experience">
+      <i class="cover"></i>
+      <h2 class="sr">Experience</h2>
+      {
+        jobs.map(({ data: job }) => (
+          <div class="row">
+            <h3>{job.short}</h3>
+            <p><b>{job.role}</b> {job.shortLine} <span>{job.dates}</span></p>
+          </div>
+        ))
+      }
+    </section>
+
+    <section class="last" id="contact" aria-label="Contact">
+      <div class="gut">
+        <div class="words">
+          <h2>{site.seeking}</h2>
+          <div class="acts">
+            <PullLink class="pill" pull="strong" href="/resume.pdf">Resume</PullLink>
+            <PullLink class="pill" pull="strong" href={`mailto:${site.email}`}>Email</PullLink>
+            <PullLink class="pill" pull="strong" href={site.github}>GitHub</PullLink>
+          </div>
+        </div>
+        <i class="cover"></i>
+      </div>
+    </section>
+  </main>
+  <PullScript />
+</Page>
+
+<script>
+  import { mountHenry } from '../scripts/henry';
+  import { mountLastDot } from '../scripts/last-dot';
+  import { mountLookInside } from '../scripts/look-inside';
+  import { mountStage } from '../scripts/stage';
+
+  const stage = mountStage(document.querySelector<HTMLElement>('#projects')!);
+  mountLookInside(document.querySelector<HTMLElement>('.slab')!, stage);
+  mountLastDot(document.querySelector<HTMLElement>('#contact')!);
+  mountHenry(document.querySelector<HTMLElement>('#henry')!);
+</script>

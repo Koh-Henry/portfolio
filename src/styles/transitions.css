@@ -1,0 +1,45 @@
+/*
+ * Page changes, on every page: the one that arrives decides how both of them move. Page.astro names what travels.
+ * Each stylesheet sets --ground, the color of its page, and --out.
+ */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+
+::view-transition { background: var(--ground); }
+::view-transition-group(*) { animation-duration: .42s; animation-timing-function: var(--out); }
+
+/* The old page leaves first, so text never overlaps text. What only one of them has leaves or arrives with it. */
+::view-transition-old(*), ::view-transition-old(*):only-child { display: block; animation: leave .12s linear both; mix-blend-mode: normal; }
+::view-transition-new(*), ::view-transition-new(*):only-child { animation: arrive .26s .12s var(--out) both; mix-blend-mode: normal; }
+@keyframes leave { to { opacity: 0; } }
+@keyframes arrive { from { opacity: 0; } }
+
+/* The formal bar stays where it is, over everything else. For the switch it's part of its page. */
+[data-look='formal']:not(.leaving) .bar { view-transition-name: bar; }
+:active-view-transition-type(open, close) .bar { view-transition-name: none !important; }
+::view-transition-group(bar) { z-index: 1; }
+::view-transition-old(bar) { display: none; }
+::view-transition-new(bar) { animation: none; }
+/* Its script may come a frame later than the page. Until then the old one stays, so the mark under the links never shows in a wrong place. */
+.js:has(.glide:not(.on))::view-transition-old(bar) { display: block; animation: none; }
+.js:has(.glide:not(.on))::view-transition-new(bar) { display: none; }
+
+/* A picture grows into place. One of the two covers the other, so there's never a double image. */
+[data-picture], .face { view-transition-class: pic; }
+::view-transition-image-pair(.pic) { overflow: clip; border-radius: var(--corner); animation: corners .42s var(--out) both; }
+::view-transition-old(.pic), ::view-transition-new(.pic) { width: 100%; height: 100%; object-fit: cover; object-position: var(--focus); animation: none; }
+::view-transition-old(.pic) { z-index: var(--old-layer); }
+@keyframes corners { from { border-radius: var(--corner-before); } }
+
+/* The switch. The creative side opens out of the knob, and closes back into it. The script finds the knob by these two names. */
+[data-look='formal'].leaving .knob { view-transition-name: knob; }
+:active-view-transition-type(open, close) #ready { view-transition-name: origin; }
+#ready { position: fixed; top: 0; left: 0; }
+:active-view-transition-type(open)::view-transition-old(root) { animation: none; }
+:active-view-transition-type(open)::view-transition-new(root) { animation: open .72s cubic-bezier(.7, 0, .3, 1) both; }
+:active-view-transition-type(close)::view-transition-old(root) { z-index: 2; animation: close .62s cubic-bezier(.7, 0, .3, 1) both; }
+:active-view-transition-type(close)::view-transition-new(root) { animation: none; }
+/* While the circle is small, it's a plain dot. The creative bar's words come and go when there's room for them. */
+:active-view-transition-type(open) .bar { animation: arrive .2s .12s both; }
+[data-look='creative'].leaving .bar { view-transition-name: bar; }
+@keyframes open { from { clip-path: circle(var(--kr, 0px) at var(--kx, 100%) var(--ky, 0px)); } to { clip-path: circle(150vmax at var(--kx, 100%) var(--ky, 0px)); } }
+@keyframes close { from { clip-path: circle(150vmax at var(--kx, 100%) var(--ky, 0px)); } to { clip-path: circle(0 at var(--kx, 100%) var(--ky, 0px)); } }

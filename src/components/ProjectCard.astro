@@ -1,0 +1,46 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { Image } from 'astro:assets';
+import { cardCell, pictureOn } from '../lib/projects';
+import LoginDrawing from './LoginDrawing.astro';
+
+interface Props {
+  entry: CollectionEntry<'projects'>;
+  index: number;
+}
+
+const { entry, index } = Astro.props;
+const { title, card, hero } = entry.data;
+const { row, column } = cardCell(index);
+const first = index === 0;
+
+// By the project's id, for each one with no picture
+const drawings: Record<string, typeof LoginDrawing> = { 'login-system': LoginDrawing };
+const Drawing = drawings[entry.id];
+if (!hero && !Drawing) throw new Error(`${entry.id}.md has no hero picture, so its card needs a drawing in ProjectCard.astro`);
+---
+
+<a class="card" href={`/projects/${entry.id}/`} style={`grid-area: ${row} / ${column} / span 2`}>
+  <h3>
+    {title} <span>{card}</span>
+    <svg class="go" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M3 11 11 3M4.5 3H11v6.5" /></svg>
+  </h3>
+  {
+    hero ? (
+      <div class="pic" data-focus={hero.focus} data-picture={entry.id}>
+        <Image
+          src={hero.src}
+          alt={hero.alt}
+          widths={[480, 800, 1200, 1600]}
+          sizes={pictureOn.home.sizes}
+          loading={first ? 'eager' : 'lazy'}
+          fetchpriority={first ? 'high' : undefined}
+        />
+      </div>
+    ) : (
+      <div class="pic draw">
+        <Drawing />
+      </div>
+    )
+  }
+</a>

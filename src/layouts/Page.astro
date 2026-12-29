@@ -1,0 +1,257 @@
+---
+import { Font } from 'astro:assets';
+// Inlined as text: a plain import would send both looks to every page, and their rules would clash.
+import creativeCss from '../styles/creative.css?inline';
+import formalCss from '../styles/formal.css?inline';
+import { site } from '../data/site';
+import { pictureOn } from '../lib/projects';
+
+interface Props {
+  title: string;
+  description: string;
+  look: 'formal' | 'creative';
+  /** For search engines to leave out, such as the page for a wrong address */
+  noindex?: boolean;
+}
+
+const { title, description, look, noindex } = Astro.props;
+const address = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en" data-look={look}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={address} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL('/share.png', Astro.site)} />
+    {/* The words in the picture */}
+    <meta property="og:image:alt" content={site.greeting.map((line) => line.replace(/\.$/, '')).join('. ')} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {/* Hold the first paint until the whole page is there, so page transitions never see half of it */}
+    <link rel="expect" href="#ready" blocking="render" />
+    <script is:inline>document.documentElement.classList.add('js');</script>
+    {/*
+      Chrome and Safari go to the place in the address once the scripts have run, and can show the page before that. So the
+      script below goes there right before the first frame (`land`). If the browser then did it again, it would take back a
+      visitor who has started to scroll, so it only may if the place has moved since (`shouldStay`).
+    */}
+    <script is:inline data-pictures={JSON.stringify(pictureOn)}>
+      // Page changes. The switch opens the other side out of its knob, and a picture that both pages show travels between them.
+      // It's here because a page is revealed before its other scripts have run.
+      {
+        const root = document.documentElement;
+        const pictureOn = JSON.parse(document.currentScript.dataset.pictures);
+        const projectAt = (path) => /^\/projects\/([^/]+)/.exec(path)?.[1];
+        const kindOf = (path) => (projectAt(path) ? 'project' : path === '/creative/' ? 'creative' : 'home');
+        const here = kindOf(location.pathname);
+        /** What the switch does between these two pages. Back and Forward do it too. */
+        const turn = (from, to) => (to === 'creative' ? from !== 'creative' && 'open' : from === 'creative' && to === 'home' && 'close');
+        const set = (values) => Object.entries(values).forEach(([name, value]) => root.style.setProperty(`--${name}`, value));
+        let traveler = null;
+
+        /** Names the picture that this page and the other one both show, if it's in the window. A name alone changes nothing. */
+        const nameShared = (path) => {
+          const [mine, theirs] = [projectAt(location.pathname), projectAt(path)];
+          if (!mine === !theirs) return;
+          const picture = [...document.querySelectorAll(`[data-picture="${mine ?? theirs}"]`)].find((each) => {
+            const { top, bottom } = each.getBoundingClientRect();
+            return bottom > 0 && top < innerHeight && each.checkVisibility({ visibilityProperty: true });
+          });
+          if (!picture) return;
+          traveler = picture.closest('.face') ?? picture;
+          traveler.style.viewTransitionName = `pic-${mine ?? theirs}`;
+        };
+        const forget = () => {
+          root.classList.remove('leaving');
+          traveler?.style.removeProperty('view-transition-name');
+          traveler = null;
+        };
+        const leave = (url) => {
+          forget();
+          const { pathname } = new URL(url);
+          if (turn(here, kindOf(pathname))) root.classList.add('leaving');
+          else nameShared(pathname);
+        };
+
+        addEventListener('pageswap', ({ activation }) => activation?.entry?.url && leave(activation.entry.url));
+        // Before version 26.2 Safari doesn't say where a page is going, but the link does
+        if (!window.NavigationActivation)
+          document.addEventListener('click', (event) => {
+            const link = event.target.closest('a[href]');
+            if (link?.origin === location.origin && !event.defaultPrevented) leave(link.href);
+          });
+
+        const cameBy = performance.getEntriesByType('navigation')[0]?.type;
+        /** Whether the visitor belongs where they are, and not at the place in the address */
+        let shouldStay = () => cameBy === 'back_forward';
+        // A link from another page lands in its place. Only links within the page glide.
+        if (location.hash) {
+          root.style.scrollBehavior = 'auto';
+          addEventListener('load', () => requestAnimationFrame(() => root.style.removeProperty('scroll-behavior')));
+          const land = () => {
+            const target = document.getElementById(location.hash.slice(1));
+            if (!target) return;
+            // Tab goes on from there
+            target.tabIndex = -1;
+            target.focus({ focusVisible: false });
+            target.removeAttribute('tabindex');
+            target.scrollIntoView();
+            const place = () => scrollY + target.getBoundingClientRect().top;
+            const before = place();
+            shouldStay = () => Math.abs(place() - before) < 1;
+          };
+          if (cameBy === 'navigate') addEventListener('pagereveal', land, { once: true });
+        }
+
+        addEventListener('pagereveal', ({ viewTransition }) => {
+          forget();
+          if (!viewTransition) return;
+          const from = new URL(window.navigation?.activation?.from?.url || document.referrer || location.href).pathname;
+          // Firefox would fade a page into itself
+          if (from === location.pathname) {
+            viewTransition.ready.catch(() => {});
+            return viewTransition.skipTransition();
+          }
+          root.classList.add('arrived');
+          const before = kindOf(from);
+          const type = turn(before, here);
+          // The page for a wrong address has no switch
+          if (type && document.querySelector('.knob')) {
+            viewTransition.types.add(type);
+            viewTransition.ready.then(() => growFromKnob(type), () => {});
+            return;
+          }
+          nameShared(from);
+          if (traveler) carry(traveler, before, viewTransition);
+        });
+
+        /** The circle starts from the knob that was pressed, or ends in the one that's here */
+        const growFromKnob = (type) => {
+          // The browser counts from the top of the screen, above a phone's toolbar. Only a named part of the page says how far that is.
+          const placeOf = (name) => {
+            const { transform, width } = getComputedStyle(root, `::view-transition-group(${name})`);
+            const { e: x, f: y } = new DOMMatrix(transform);
+            return { x, y, width: parseFloat(width) };
+          };
+          const pressed = type === 'open' && placeOf('knob');
+          const mine = document.querySelector('.knob').getBoundingClientRect();
+          const { x, y, width } = pressed.width ? pressed : { x: mine.x, y: mine.y + placeOf('origin').y, width: mine.width };
+          // In a small window the creative bar can be far above
+          set({ kx: `${x + width / 2}px`, ky: `${Math.max(0, y + width / 2)}px`, kr: `${width / 2}px` });
+        };
+
+        const carry = (frame, before, { finished }) => {
+          const picture = frame.querySelector('img');
+          set({
+            // The page before may show less of the picture. This is the part they both show.
+            focus: before === 'creative' ? 'center' : getComputedStyle(picture).objectPosition,
+            'corner-before': `${pictureOn[before].corner}px`,
+            corner: `${pictureOn[here].corner}px`,
+            // Only the project's page shows all of it, so that's the one to see on the way
+            'old-layer': here === 'project' ? 0 : 1,
+          });
+          finished.then(() => {
+            forget();
+            frame.style.backgroundColor = '';
+          });
+          if (picture.classList.contains('shown')) return;
+          // Until this page's picture has loaded, the one the visitor just saw stands in. The browser still has it.
+          frame.style.backgroundColor = 'transparent';
+          const seen = new Image();
+          seen.sizes = pictureOn[before].sizes;
+          seen.srcset = picture.srcset;
+          seen.decode().then(() => (frame.style.backgroundImage = `url("${seen.currentSrc}")`), () => {});
+        };
+
+        // Safari takes a visitor who comes back to where they were, and also to the place in the address, in either order.
+        // It looks for that place once, right after this event. So for just that moment, the address has none.
+        addEventListener('DOMContentLoaded', () => {
+          if (!shouldStay()) return;
+          const { href } = location;
+          history.replaceState(null, '', href.split('#')[0]);
+          setTimeout(() => history.replaceState(null, '', href));
+        });
+      }
+    </script>
+    {
+      look === 'formal' && (
+        <script is:inline>
+          // The only thing that shows a hidden picture. It's here so it runs before the first one arrives, and even if no other script does.
+          {
+            const settled = new WeakSet();
+            const secondsOnScreen = new WeakMap();
+
+            const show = (img, isMissing) => {
+              const frame = img.parentElement;
+              const isLate = frame.classList.contains('wait');
+              img.classList.add('shown');
+              frame.classList.remove('wait');
+              if (isMissing) {
+                frame.dataset.words = img.alt;
+                // Safari gives a missing picture no height
+                img.style.aspectRatio = `${img.getAttribute('width')} / ${img.getAttribute('height')}`;
+                return;
+              }
+              delete frame.dataset.words;
+              if (!isLate) return;
+              frame.classList.add('in');
+              setTimeout(() => frame.classList.remove('in'), 700);
+            };
+            const settle = (img, isMissing) => {
+              settled.add(img);
+              show(img, isMissing);
+            };
+
+            for (const type of ['load', 'error'])
+              document.addEventListener(type, ({ target }) => target.matches('.pic img') && settle(target, type === 'error'), true);
+
+            // Firefox and Safari say nothing when loading is cancelled, and Chrome says nothing when pictures are turned off
+            const check = setInterval(() => {
+              const waiting = [...document.querySelectorAll('.pic img')].filter((img) => !settled.has(img));
+              // More pictures may come while the page loads. Safari says "loading" for good if the page itself is cancelled.
+              if (!waiting.length && (document.readyState !== 'loading' || performance.now() > 60_000)) clearInterval(check);
+              for (const img of waiting) {
+                const { top, bottom } = img.parentElement.getBoundingClientRect();
+                const seconds = (secondsOnScreen.get(img) ?? 0) + (!document.hidden && bottom > 0 && top < innerHeight);
+                secondsOnScreen.set(img, seconds);
+                if (img.complete) settle(img, true);
+                else if (seconds >= 8 && img.naturalWidth) show(img, false);
+                else if (seconds >= 8) settle(img, true);
+              }
+            }, 1000);
+          }
+        </script>
+      )
+    }
+    <Font cssVariable={`--font-${look}`} preload />
+    <style is:inline set:html={look === 'formal' ? formalCss : creativeCss}></style>
+    <slot name="head" />
+  </head>
+  <body>
+    <slot />
+    {
+      look === 'formal' && (
+        <script>
+          // Mounted here and not on each page: a script shared by two pages would become a separate download
+          import { mountPictures } from '../scripts/pictures';
+
+          mountPictures(document);
+        </script>
+      )
+    }
+    <script>
+      import { mountSwitch } from '../scripts/switch';
+
+      const link = document.querySelector<HTMLAnchorElement>('.switch');
+      if (link) mountSwitch(link);
+    </script>
+    <i id="ready"></i>
+  </body>
+</html>

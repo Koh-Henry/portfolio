@@ -1,0 +1,23 @@
+/* Shared by both looks. Each look's stylesheet imports it. */
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+body { margin: 0; }
+h1, h2, h3, p, dl, dt, dd { margin: 0; }
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+:root:not(.js) .needs-js { display: none; }
+.sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+
+/* Buttons that lean toward the cursor */
+.pull { transition: transform .45s var(--spring); will-change: transform; }
+.pull span { display: inline-block; transition: transform .45s var(--spring); }
+.pull.near, .pull.near span { transition-duration: .12s; }
+
+/* :where() lets a card or button keep its own corners while focused */
+:where([data-look='formal']) :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 6px; }
+:where([data-look='creative']) :focus-visible { outline: 3px solid var(--i); outline-offset: 3px; border-radius: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

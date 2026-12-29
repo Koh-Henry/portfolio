@@ -1,0 +1,10 @@
+---
+// Goes at the end of a page: a script is placed where its component is, and among the links it would sit in their layout.
+---
+
+<script>
+  // Both sides use this one component. If two pages imported the script, it would become a separate download.
+  import { mountPull } from '../scripts/pull';
+
+  for (const link of document.querySelectorAll<HTMLElement>('[data-pull]')) mountPull(link, link.dataset.pull as 'slight' | 'strong');
+</script>

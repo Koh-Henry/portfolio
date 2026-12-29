@@ -1,0 +1,100 @@
+---
+import { Image } from 'astro:assets';
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import Architecture from '../../components/Architecture.astro';
+import Bar from '../../components/Bar.astro';
+import Contents from '../../components/Contents.astro';
+import Page from '../../layouts/Page.astro';
+import { contrast } from '../../lib/contrast';
+import { nextProject, pageProblems, pictureOn, sectionLinks, visibleProjects } from '../../lib/projects';
+import type { Project } from '../../lib/schema';
+
+interface Props {
+  entry: CollectionEntry<'projects'>;
+  next: CollectionEntry<'projects'>;
+}
+
+export async function getStaticPaths() {
+  const entries = await getCollection('projects');
+  return visibleProjects(entries).map((entry) => ({
+    params: { id: entry.id },
+    props: { entry, next: nextProject(entries, entry.id) },
+  }));
+}
+
+const { entry, next } = Astro.props;
+const project = entry.data;
+const { hero, diagram } = project;
+const { Content, headings } = await render(entry);
+
+const problems = pageProblems(project, headings);
+if (problems.length) throw new Error(`${entry.id}.md isn't complete. ${problems.join('. ')}`);
+
+const facts = [
+  { label: 'With', text: project.with },
+  { label: 'When', text: project.when },
+  // \u00A0 keeps a name and its version on one line
+  { label: 'Built with', text: project.stack.map((name) => name.replaceAll(' ', '\u00A0')).join(', ') },
+].filter(({ text }) => text);
+
+function colors({ ground, ink, dot, onDot }: Project['palette']) {
+  // The ring is the darker of the pair, so the dot stands out on any light ground
+  const ring = contrast(ground, '#FFFFFF') > contrast(ink, '#FFFFFF') ? ground : ink;
+  return { '--pg': ground, '--pi': ink, '--po': dot, '--dot': dot, '--on-dot': onDot, '--ring': ring };
+}
+
+function splitName(name: string) {
+  const at = name.lastIndexOf(' ') + 1;
+  return { start: name.slice(0, at), last: name.slice(at) };
+}
+const name = splitName(project.title);
+const nextName = splitName(next.data.title);
+---
+
+<Page title={`${project.title} – Henry Koh’s portfolio`} description={project.summary} look="formal">
+  <Bar current="projects" creativeHref={`/creative/#${entry.id}`} />
+  <main class="wrap project" id="top" style={colors(project.palette)}>
+    <div class="band">
+      <h1>{name.start}<span class="last">{name.last}<i aria-hidden="true"></i></span></h1>
+      <p>{project.summary}</p>
+      {
+        hero ? (
+          <div class="pic" data-focus={hero.focus} data-picture={entry.id}>
+            <Image
+              src={hero.src}
+              alt={hero.alt}
+              widths={[480, 800, 1200, 1600]}
+              sizes={pictureOn.project.sizes}
+              loading="eager"
+              decoding="auto"
+              fetchpriority="high"
+            />
+          </div>
+        ) : (
+          <Architecture diagram={diagram} />
+        )
+      }
+    </div>
+    <dl class="facts">
+      {facts.map(({ label, text }) => <div><dt>{label}</dt><dd>{text}</dd></div>)}
+      <div><dt>Code</dt><dd>{project.repo ? <a href={project.repo}>GitHub</a> : 'Private'}</dd></div>
+    </dl>
+
+    <div class="cols">
+      <div class="words">
+        <section id="overview">
+          <h2>Overview</h2>
+          {project.overview.map((line) => <p>{line}</p>)}
+        </section>
+        {hero && <Architecture diagram={diagram} />}
+        <Content />
+      </div>
+      <Contents links={sectionLinks(project, headings)} />
+    </div>
+
+    <a class="next" href={`/projects/${next.id}/`} style={colors(next.data.palette)}>
+      <span>{nextName.start}<span class="last">{nextName.last}<i aria-hidden="true"></i></span></span>
+      <small>Next</small>
+    </a>
+  </main>
+</Page>
