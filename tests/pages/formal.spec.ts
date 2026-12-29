@@ -267,7 +267,7 @@ test.describe('the bar', () => {
     await expect(address).toBeHidden();
     await contact.click();
     await expect(address).toBeVisible();
-    await expect(page.locator('.menu').getByRole('link')).toHaveText(['GitHub']);
+    await expect(page.locator('.menu').getByRole('link')).toHaveText(['GitHub', 'LinkedIn']);
     await expect(async () => {
       const button = (await contact.boundingBox())!;
       const menu = (await page.locator('.menu').boundingBox())!;
@@ -333,9 +333,12 @@ test.describe('the bar', () => {
       const mail = page.getByRole('link', { name: site.email });
       await expect(mail).toBeInViewport({ ratio: 1 });
       await expect(mail).toHaveAttribute('href', `mailto:${site.email}`);
-      const github = page.locator('.menu').getByRole('link', { name: 'GitHub' });
-      await expect(github).toBeInViewport({ ratio: 1 });
-      await expect(github).toHaveAttribute('href', site.github);
+      const links = { GitHub: site.github, LinkedIn: 'https://www.linkedin.com/in/henry-koh-9b42743b7/' };
+      for (const [name, href] of Object.entries(links)) {
+        const link = page.locator('.menu').getByRole('link', { name });
+        await expect(link).toBeInViewport({ ratio: 1 });
+        await expect(link).toHaveAttribute('href', href);
+      }
       await expect(page.getByRole('button', { name: site.email })).toBeHidden();
     });
 

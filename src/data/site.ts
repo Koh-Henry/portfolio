@@ -15,7 +15,7 @@ export const site: {
   description: 'Software developer studying data science and CS at U of T. Projects, experience and resume.',
   email: 'henryybkoh@gmail.com',
   github: 'https://github.com/Koh-Henry',
-  linkedin: null,
+  linkedin: 'https://www.linkedin.com/in/henry-koh-9b42743b7/',
   source: 'https://github.com/Koh-Henry/portfolio',
   greeting: ["Hi, I'm Henry.", 'Software developer', 'Data science and CS at U of T'],
   seeking: 'Looking for a software engineering internship.',
