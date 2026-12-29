@@ -848,6 +848,12 @@ test.describe('the bar', () => {
   /** The top of the window looks the same with whatever covers the text under the bar, and without. Colors go from 0 to 255. */
   async function expectNotCovered(page: Page, when: string, tolerance = 3) {
     const { width, height } = page.viewportSize()!;
+    // A project's picture that arrives between the two would count as a difference
+    await page.evaluate(() => {
+      const isOnScreen = (img: Element) => img.getBoundingClientRect().bottom > 0 && img.getBoundingClientRect().top < innerHeight;
+      return Promise.all([...document.images].filter(isOnScreen).map((img) => img.decode()));
+    });
+    await twoFrames(page);
     const picture = async (): Promise<Uint8Array> => sharp(await page.screenshot({ clip: { x: 0, y: 0, width, height: Math.min(height, 160) }, scale: 'css' })).raw().toBuffer();
     const covered = await picture();
     const style = await page.addStyleTag({ content: '.cover { visibility: hidden !important; }' });

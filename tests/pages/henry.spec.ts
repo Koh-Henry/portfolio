@@ -1278,7 +1278,12 @@ test.describe('on a phone', () => {
       await swipe(x, y);
       expect(await page.evaluate(() => scrollY)).toBeGreaterThan(60);
       await expectPhase(page, 'ready');
-      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      // On a busy computer, the swipe's momentum can still move the page after a jump
+      await expect(async () => {
+        await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+        await page.waitForTimeout(200);
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+      }).toPass({ timeout: 8_000 });
       await expectAtHome(page, homes);
     }
     await dot(page).tap();
