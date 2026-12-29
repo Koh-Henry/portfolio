@@ -335,6 +335,48 @@ for (const id of projects) {
       }
     });
 
+    test('turning the phone keeps the step when the page is told before it has its new width', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'for phones');
+      // A busy phone can send the resize event first, and it doesn't send another
+      await page.addInitScript(() => {
+        let width = 0;
+        addEventListener('DOMContentLoaded', () => (width = document.documentElement.clientWidth));
+        addEventListener('resize', () => {
+          const root = document.documentElement;
+          const old = width;
+          Object.defineProperty(root, 'clientWidth', { configurable: true, get: () => old });
+          requestAnimationFrame(() => {
+            delete (root as { clientWidth?: number }).clientWidth;
+            width = root.clientWidth;
+          });
+        });
+      });
+      const diagram = await open(page, id);
+      await button(page, diagram.follow).click();
+      for (const size of [{ width: 740, height: 360 }, { width: 360, height: 740 }, { width: 740, height: 360 }]) {
+        await button(page, 'Next').click();
+        await settle(page);
+        await page.setViewportSize(size);
+        await settle(page);
+        expect(await clearance(page)).toEqual(clear);
+      }
+    });
+
+    test('turning the phone keeps the step when the page scrolls before it says so', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'for phones');
+      // Added before the page's own listeners, so they hear of a scroll in the new size first
+      await page.addInitScript(() => addEventListener('resize', () => dispatchEvent(new Event('scroll'))));
+      const diagram = await open(page, id);
+      await button(page, diagram.follow).click();
+      for (const size of [{ width: 740, height: 360 }, { width: 360, height: 740 }, { width: 740, height: 360 }]) {
+        await button(page, 'Next').click();
+        await settle(page);
+        await page.setViewportSize(size);
+        await settle(page);
+        expect(await clearance(page)).toEqual(clear);
+      }
+    });
+
     test('Next stays under a thumb', async ({ page, isMobile }) => {
       test.skip(!isMobile, 'for phones');
       const diagram = await open(page, id);
