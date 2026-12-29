@@ -1,9 +1,9 @@
 ---
 title: "PrecisionArena"
 summary: "An aim trainer where the server decides every ranked shot."
-card: "Aim trainer, with Kevin Huang"
-line: "Aim trainer. The server decides every ranked shot. With Kevin Huang."
-with: "Kevin Huang"
+card: "Aim trainer, with a teammate"
+line: "Aim trainer. The server decides every ranked shot. With a teammate."
+with: "A teammate"
 when: "Nov 2026 – now"
 stack: ["C#", ".NET 10", "Godot 4.7", "SQLite"]
 repo: "https://github.com/Koh-Henry/PrecisionArena"
@@ -60,7 +60,7 @@ diagram:
       parts:
         - id: sim
           label: "Simulation"
-          text: "The rules of a round: timing, movement and hit tests. It has no game engine code, so the same version runs in both places. Kevin wrote the original."
+          text: "The rules of a round: timing, movement and hit tests. It has no game engine code, so the same version runs in both places. My teammate wrote the original."
         - id: proto
           label: "Protocol"
           text: "The exact shape and size limit of every message. Anything else is refused."
@@ -100,6 +100,6 @@ A modified game can't send a fake score. A bot that plays within the rules can s
 
 ## Who built what
 
-Kevin: the original simulation, the first protocol and the project setup.
+My teammate: the original simulation, the first protocol and the project setup.
 
 Me: the ranked server, the game client and most of the later protocol.

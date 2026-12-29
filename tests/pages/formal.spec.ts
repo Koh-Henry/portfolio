@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { site } from '../../src/data/site';
 
 const cards = [
-  { id: 'precision-arena', title: 'PrecisionArena', card: 'Aim trainer, with Kevin Huang' },
+  { id: 'precision-arena', title: 'PrecisionArena', card: 'Aim trainer, with a teammate' },
   { id: 'login-system', title: 'Login System', card: 'Users and admins, kept apart' },
   { id: 'wintrade', title: 'WinTrade', card: 'Market replay, no peeking ahead' },
   { id: 'quercus-tracker', title: 'Quercus Course Tracker', card: 'Team of five' },

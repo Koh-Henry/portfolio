@@ -3,7 +3,7 @@ import { site } from '../../src/data/site';
 import type { Diagram } from '../../src/lib/schema';
 
 const projects = [
-  { id: 'precision-arena', title: 'PrecisionArena', line: 'Aim trainer. The server decides every ranked shot. With Kevin Huang.', ground: '#F6CBD4', ink: '#4A0F24' },
+  { id: 'precision-arena', title: 'PrecisionArena', line: 'Aim trainer. The server decides every ranked shot. With a teammate.', ground: '#F6CBD4', ink: '#4A0F24' },
   { id: 'login-system', title: 'Login System', line: 'Keeps users and admins apart, down to the database.', ground: '#16284C', ink: '#EFE8DA' },
   { id: 'wintrade', title: 'WinTrade', line: 'Replays a trading day without peeking at what comes next.', ground: '#F3DC7B', ink: '#0F3F3A' },
   { id: 'quercus-tracker', title: 'Quercus Course Tracker', line: 'Every deadline on one calendar. I built the tasks and animations, in a team of five.', ground: '#BFDDF5', ink: '#0D1628' },

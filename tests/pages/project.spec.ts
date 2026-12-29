@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const pages = {
   'precision-arena': {
-    title: 'PrecisionArena', facts: ['Kevin Huang', 'Nov 2026 – now', 'GitHub'], next: 'Login System',
+    title: 'PrecisionArena', facts: ['A teammate', 'Nov 2026 – now', 'GitHub'], next: 'Login System',
     sections: ['Overview', 'Architecture', 'What failed first', 'Limits', 'Who built what'],
     ground: 'rgb(246, 203, 212)',
   },
@@ -111,9 +111,9 @@ for (const [id, { title, facts, next, sections, ground }] of all) {
   });
 }
 
-test('credits Kevin', async ({ page }) => {
+test('credits the teammate', async ({ page }) => {
   await page.goto('/projects/precision-arena/');
-  await expect(page.getByText('Kevin: the original simulation, the first protocol and the project setup.')).toBeVisible();
+  await expect(page.getByText('My teammate: the original simulation, the first protocol and the project setup.')).toBeVisible();
 });
 
 test('credits the team', async ({ page }) => {
