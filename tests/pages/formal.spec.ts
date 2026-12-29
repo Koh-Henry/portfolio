@@ -214,6 +214,84 @@ test.describe('the bar', () => {
     }).toPass({ timeout: 2000 });
   });
 
+  test.describe('a pressed link', () => {
+    /** Notes each link the bar marks, in order */
+    const noteMarks = (page: Page) =>
+      page.evaluate(() => {
+        const nav = document.querySelector('.bar nav')!;
+        const marks: string[] = [];
+        new MutationObserver(() => {
+          const name = nav.querySelector('[aria-current]')?.textContent;
+          if (name && name !== marks.at(-1)) marks.push(name);
+          nav.setAttribute('data-marks', marks.join(', '));
+        }).observe(nav, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+      });
+    const marks = (page: Page) => page.locator('.bar nav').getAttribute('data-marks');
+    const press = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click();
+    /** The page has moved, and then stood still for half a second */
+    const arrives = (page: Page, from: number) =>
+      page.evaluate(
+        (start) =>
+          new Promise<void>((done) => {
+            let [last, since] = [scrollY, performance.now()];
+            const look = (now: number) => {
+              if (scrollY !== last || scrollY === start) [last, since] = [scrollY, now];
+              if (now - since > 500) done();
+              else requestAnimationFrame(look);
+            };
+            requestAnimationFrame(look);
+          }),
+        from,
+      );
+
+    test.beforeEach(({ isMobile }) => test.skip(isMobile, 'phones have no Experience or About link'));
+
+    test('is marked at once, without stopping at the links between', async ({ page }) => {
+      await page.goto('/');
+      await noteMarks(page);
+      await press(page, 'About');
+      await arrives(page, 0);
+      expect(await marks(page)).toBe('About');
+      await press(page, 'Henry');
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+      expect(await marks(page)).toBe('About, Henry');
+    });
+
+    test('stays marked when the page ends before its section reaches the top', async ({ page }) => {
+      await page.setViewportSize({ width: 1366, height: 1300 });
+      await page.goto('/');
+      await noteMarks(page);
+      await press(page, 'Experience');
+      await arrives(page, 0);
+      expect(await marks(page)).toBe('Experience');
+    });
+
+    test('keeps the ground under its word when the window changes on the way', async ({ page }) => {
+      await page.goto('/');
+      await press(page, 'About');
+      // Narrower words, as when the real font arrives late
+      await page.addStyleTag({ content: '.bar nav a { letter-spacing: -.05em; }' });
+      await page.evaluate(() => dispatchEvent(new Event('resize')));
+      await arrives(page, 0);
+      const link = (await currentLinks(page).boundingBox())!;
+      const glide = (await page.locator('.glide').boundingBox())!;
+      await expect(currentLinks(page)).toHaveText(['About']);
+      expect(Math.abs(glide.x - link.x)).toBeLessThan(1);
+      expect(Math.abs(glide.width - link.width)).toBeLessThan(1);
+    });
+
+    test('gives way as soon as the visitor scrolls', async ({ page }) => {
+      await page.goto('/');
+      await press(page, 'About');
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+      await expect(async () => {
+        await page.mouse.wheel(0, -5000);
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+      }).toPass({ timeout: 4000 });
+      await expect(currentLinks(page)).toHaveText(['Henry']);
+    });
+  });
+
   test('marks Projects when asked for, even with the first one already in view', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'Projects' }).click();
@@ -229,10 +307,13 @@ test.describe('the bar', () => {
   });
 
   test('forgets that Projects was asked for once the visitor scrolls away', async ({ page, isMobile }) => {
-    // WebKit has no wheel to send to a phone
+    // WebKit has no wheel to send to a phone. There, a finger touches the page before it moves.
     const move = (distance: number) =>
       isMobile
-        ? page.evaluate((top) => scrollBy({ top, behavior: 'instant' }), distance)
+        ? page.evaluate((top) => {
+            document.body.dispatchEvent(new Event('touchstart', { bubbles: true }));
+            scrollBy({ top, behavior: 'instant' });
+          }, distance)
         : page.mouse.wheel(0, distance);
     // The page hears of its scrolling once a frame. Read in a frame, it has heard of this move, and the next can't cancel it out.
     const place = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => done(scrollY))));

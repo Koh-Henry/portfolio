@@ -1,4 +1,6 @@
 const copiedTime = 1600;
+/** The page has arrived at a pressed link once it hasn't moved for this long */
+const arrivedAfter = 500;
 
 export function mountBar(header: HTMLElement): void {
   markPlace(header.querySelector('nav')!);
@@ -17,6 +19,10 @@ function markPlace(nav: HTMLElement): void {
   // another section is asked for, or the page moves down with most of the greeting gone. Going to Projects moves it up to the top.
   let askedForProjects = false;
   let lastScroll = 0;
+  // Until this time, the page is on its way to a pressed link. Each move puts it off.
+  let arrival = 0;
+  const isOnTheWay = () => performance.now() < arrival;
+  const setOff = () => (arrival = performance.now() + arrivedAfter);
 
   const mark = (wanted: number) => {
     // Phones hide the last links, and Projects stands in for them
@@ -41,6 +47,10 @@ function markPlace(nav: HTMLElement): void {
     const pastGreeting = scrollY > 140;
     if (pastGreeting && scrollY > lastScroll) askedForProjects = false;
     lastScroll = scrollY;
+    if (isOnTheWay()) {
+      setOff();
+      return;
+    }
     const atEnd = scrollY > 0 && scrollY + innerHeight > document.documentElement.scrollHeight - 4;
     if (passed(about) || atEnd) mark(3);
     else if (passed(experience)) mark(2);
@@ -50,15 +60,30 @@ function markPlace(nav: HTMLElement): void {
     askedForProjects = location.hash === '#projects';
     spy();
   };
-  const placeAgain = () => {
-    now = -1;
+  const takeOver = () => {
+    if (!isOnTheWay()) return;
+    arrival = 0;
     spy();
   };
+  const placeAgain = () => {
+    const marked = now;
+    now = -1;
+    if (isOnTheWay()) mark(marked);
+    else spy();
+  };
 
+  // A pressed link is marked at once, so the ground glides straight to it and doesn't stop at each section on the way
+  links.forEach((link, index) =>
+    link.addEventListener('click', (event) => {
+      if (!about || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      askedForProjects = index === 1;
+      setOff();
+      mark(index);
+    }),
+  );
+  for (const type of ['wheel', 'touchstart', 'keydown']) addEventListener(type, takeOver, { passive: true });
   addEventListener('scroll', spy, { passive: true });
   addEventListener('hashchange', readAddress);
-  // Asking twice in a row doesn't change the address
-  links[1]!.addEventListener('click', readAddress);
   addEventListener('resize', placeAgain);
   document.fonts.ready.then(placeAgain);
   readAddress();

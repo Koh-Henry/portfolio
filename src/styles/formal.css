@@ -55,8 +55,8 @@ a:hover { text-decoration-color: currentColor; }
 .glide { display: none; position: absolute; top: 4px; bottom: 4px; background: var(--card); border-radius: 8px; }
 .glide.on { display: block; }
 .glide.on ~ a[aria-current] { background: none; }
-.glide.fwd { transition: right .22s var(--out), left .46s var(--out); }
-.glide.back { transition: left .22s var(--out), right .46s var(--out); }
+.glide.fwd { transition: right .14s var(--out), left .28s var(--out); }
+.glide.back { transition: left .14s var(--out), right .28s var(--out); }
 .side { gap: 2px; margin-right: -5px; }
 .side > button { border: 0; background: none; cursor: pointer; line-height: 1; }
 .side > :is(button, a:not(.switch)):hover { background: var(--card); }

@@ -38,13 +38,14 @@ const address = new URL(Astro.url.pathname, Astro.site);
     <link rel="expect" href="#ready" blocking="render" />
     <script is:inline>document.documentElement.classList.add('js');</script>
     {/*
+      Page changes. The switch opens the other side out of its knob, and a picture that both pages show travels between them.
+      It's here because a page is revealed before its other scripts have run.
+
       Chrome and Safari go to the place in the address once the scripts have run, and can show the page before that. So the
       script below goes there right before the first frame (`land`). If the browser then did it again, it would take back a
       visitor who has started to scroll, so it only may if the place has moved since (`shouldStay`).
     */}
     <script is:inline data-pictures={JSON.stringify(pictureOn)}>
-      // Page changes. The switch opens the other side out of its knob, and a picture that both pages show travels between them.
-      // It's here because a page is revealed before its other scripts have run.
       {
         const root = document.documentElement;
         const pictureOn = JSON.parse(document.currentScript.dataset.pictures);
@@ -180,10 +181,10 @@ const address = new URL(Astro.url.pathname, Astro.site);
         });
       }
     </script>
+    {/* The only thing that shows a hidden picture. It's here so it runs before the first one arrives, and even if no other script does. */}
     {
       look === 'formal' && (
         <script is:inline>
-          // The only thing that shows a hidden picture. It's here so it runs before the first one arrives, and even if no other script does.
           {
             const settled = new WeakSet();
             const secondsOnScreen = new WeakMap();
