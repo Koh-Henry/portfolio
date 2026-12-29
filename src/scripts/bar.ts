@@ -13,8 +13,8 @@ function markPlace(nav: HTMLElement): void {
   const experience = document.getElementById('experience');
   const about = document.getElementById('about');
   let now = -1;
-  // The first project is already in view at the top, so asking for Projects may not scroll at all.
-  // The request counts until the page moves down past the greeting: going to Projects only ever moves it up.
+  // The first project is already in view at the top, so asking for Projects may not scroll at all. The request counts until
+  // another section is asked for, or the page moves down with most of the greeting gone. Going to Projects moves it up to the top.
   let askedForProjects = false;
   let lastScroll = 0;
 
