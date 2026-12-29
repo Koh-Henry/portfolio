@@ -6,29 +6,33 @@ import PullLink from '../components/PullLink.astro';
 import PullScript from '../components/PullScript.astro';
 import { site } from '../data/site';
 import Page from '../layouts/Page.astro';
-import { cardCell, visibleProjects } from '../lib/projects';
+import { visibleProjects } from '../lib/projects';
 
 const [hello = '', ...lines] = site.greeting;
+// The dot takes the full stop's place, and stays with the last word
+const [, greeting = '', name = ''] = /^(.*\s)?(\S+)\.$/.exec(hello) ?? ['', '', hello];
 const projects = visibleProjects(await getCollection('projects'));
 const jobs = (await getCollection('experience')).sort((a, b) => a.data.order - b.data.order);
-const last = cardCell(projects.length);
 ---
 
 <Page title="Henry Koh, software developer" description={site.description} look="formal">
   <Bar current="henry" creativeHref="/creative/" />
   <main class="wrap" id="top">
-    <div class="grid" id="projects">
-      <div class="hi">
-        <h1>{hello.replace(/\.$/, '')}<i class="stop" aria-hidden="true"></i><span class="sr">.</span></h1>
+    <div class="hi">
+      <div>
+        <h1>{greeting}<span class="whole">{name}<i class="stop" aria-hidden="true"></i></span><span class="sr">.</span></h1>
         {lines.map((line) => <p>{line}</p>)}
       </div>
-      <h2 class="sr">Projects</h2>
-      {projects.map((entry, index) => <ProjectCard entry={entry} index={index} />)}
-      <div class="end" style={`grid-area: ${last.row} / ${last.column}`}>
+      <div class="ask">
         <p>{site.seeking}</p>
         <PullLink class="btn" pull="slight" href="/resume.pdf">Resume</PullLink>
       </div>
     </div>
+
+    <section class="grid" id="projects">
+      <h2>Projects</h2>
+      {projects.map((entry, index) => <ProjectCard entry={entry} index={index} />)}
+    </section>
 
     <section class="list" id="experience">
       <h2>Experience</h2>
@@ -51,8 +55,10 @@ const last = cardCell(projects.length);
     </section>
   </main>
   <footer class="wrap">
-    <a href="/creative/">Creative side</a>
+    <a href={`mailto:${site.email}`}>Email</a>
     <a href={site.github}>GitHub</a>
+    {site.linkedin && <a href={site.linkedin}>LinkedIn</a>}
+    <a href="/creative/">Creative side</a>
     <a href={site.source}>How this site is built</a>
   </footer>
   <PullScript />

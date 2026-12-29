@@ -34,14 +34,13 @@ export function pageProblems(project: Project, headings: Heading[]): string[] {
   ];
 }
 
-// Cards alternate columns, one per row, starting on the right beside the greeting
+// Cards alternate columns, one per row, starting on the right beside their heading
 export function cardCell(index: number): { column: 1 | 2; row: number } {
   return { column: index % 2 ? 1 : 2, row: index + 1 };
 }
 
 /** A project's picture on each kind of page: how wide it is, as an image's `sizes`, and how round its corners are, in pixels */
 export const pictureOn = {
-  // In two columns the height decides the size: the picture is wider than its frame
   home: { sizes: '(max-width: 820px) calc(100vw - 68px), 640px', corner: 6 },
   // On a laptop the height usually decides the size: names, words and gaps take about 380px of it
   creative: { sizes: '(max-width: 760px) 88vw, (max-height: 519px) 42vw, min(62vw, (100vh - 380px) * 1.64)', corner: 14 },

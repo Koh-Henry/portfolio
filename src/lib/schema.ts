@@ -54,7 +54,11 @@ export const projectSchema = <Image extends z.ZodType>(image: () => Image) =>
       title: words,
       summary: words,
       card: words,
+      // One thing it achieved, for its card
+      result: words,
       line: words,
+      // What I did myself. A project made with others needs it.
+      part: words.optional(),
       with: words.optional(),
       when: words,
       stack: z.array(words).min(1),
@@ -73,6 +77,8 @@ export const projectSchema = <Image extends z.ZodType>(image: () => Image) =>
     .superRefine((project, context) => {
       if (!project.hero && !project.front)
         context.addIssue({ code: 'custom', path: ['front'], message: 'A project with no hero needs a front picture' });
+      if (project.team && !project.part)
+        context.addIssue({ code: 'custom', path: ['part'], message: 'A team project needs a part, which says what I did' });
     });
 
 export type Project = z.infer<ReturnType<typeof projectSchema>>;

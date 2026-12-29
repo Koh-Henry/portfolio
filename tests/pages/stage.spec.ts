@@ -142,7 +142,7 @@ const watch = (page: Page) =>
       const place = (tops.length - 1) * Math.max(0, Math.min(1, -tops[0]! / (tops.at(-1)! - tops[0]!)));
       const { top, bottom } = stage.getBoundingClientRect();
       const middle = bar.offsetHeight / 2;
-      const shown = [...document.querySelectorAll<HTMLElement>('.stage article')].filter((el) => getComputedStyle(el).visibility === 'visible').map((el) => el.dataset.project);
+      const shown = [...document.querySelectorAll<HTMLElement>('.stage article')].filter((el) => getComputedStyle(el).opacity === '1').map((el) => el.dataset.project);
       const where = `at ${place.toFixed(4)}, ${Math.round(scrollY)}px`;
       // Exactly halfway, either is right
       if (Math.abs((place % 1) - 0.5) > 0.001 && Number(view.dataset.current) !== Math.round(place)) problems.push(`${view.dataset.current} shows ${where}`);
@@ -174,7 +174,6 @@ test('each project gets its turn', async ({ page }) => {
   for (const project of [...projects, ...projects.toReversed()]) {
     await goTo(page, project.index);
     await expectShows(page, project);
-    await expect(page.locator('article:visible')).toHaveCount(1);
     await expect(article(page, project.id).getByRole('link')).toBeInViewport({ ratio: 1 });
   }
 });
@@ -1007,7 +1006,7 @@ test.describe('the bar', () => {
           if (ring < cover) problems.push(`${key} to ${name}: its ring starts at ${ring}, and the cover ends at ${cover}`);
         }
       expect(problems).toEqual([]);
-      expect([...seen]).toEqual(expect.arrayContaining(['Target', 'Play, 15 seconds']));
+      expect([...seen]).toEqual(expect.arrayContaining(['Start the 15-second aim round', 'Play, 15 seconds']));
     });
 
   test("there's no cover where the bar isn't fixed", async ({ page, browser }) => {
@@ -1501,7 +1500,7 @@ test('printed from the middle of the projects, the bar can be read', async ({ pa
   await goTo(page, 1);
   await page.emulateMedia({ media: 'print' });
   await expect(bar(page)).toHaveCSS('color', ink);
-  await expect(page.locator('article:visible')).toHaveCount(projects.length);
+  expect((await look(page)).articles).toEqual(projects.map(({ id }) => id));
   // Firefox prints a copy of the page. Here it has to squeeze the real one, which moves it.
   if (browserName === 'firefox') return;
   await page.emulateMedia({ media: 'screen' });

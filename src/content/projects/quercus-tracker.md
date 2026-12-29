@@ -1,8 +1,10 @@
 ---
 title: "Quercus Course Tracker"
 summary: "A desktop app for every course's deadlines and grades."
-card: "Team of five"
+card: "Course deadlines, team of five"
+result: "Took its animations from 34 to 65 updates a second on my Windows laptop"
 line: "Every deadline on one calendar. I built the tasks and animations, in a team of five."
+part: "The personal tasks, their link to the calendar, and the app's animations"
 with: "A team of five"
 when: "Sep – Dec 2026"
 stack: ["Java", "Swing", "JUnit 5"]

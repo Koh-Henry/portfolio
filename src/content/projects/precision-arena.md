@@ -2,7 +2,9 @@
 title: "PrecisionArena"
 summary: "An aim trainer where the server decides every ranked shot."
 card: "Aim trainer, with a teammate"
+result: "On a simulated bad network, cut the time a round loses from 1.11 s to 0.05 s"
 line: "Aim trainer. The server decides every ranked shot. With a teammate."
+part: "The ranked server, the game client and most of the later protocol"
 with: "A teammate"
 when: "Nov 2026 – now"
 stack: ["C#", ".NET 10", "Godot 4.7", "SQLite"]

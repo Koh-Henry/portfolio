@@ -4,7 +4,7 @@ import sharp from 'sharp';
 
 const slab = (page: Page) => page.locator('.slab');
 /** The project on screen, and its button, whatever that says now */
-const project = (page: Page) => page.locator('.stage article').filter({ visible: true });
+const project = (page: Page) => page.locator([0, 1, 2, 3].map((index) => `.view[data-current="${index}"] article:nth-of-type(${index + 1})`).join());
 const button = (page: Page) => project(page).locator('[data-look]');
 const openLink = (page: Page) => project(page).locator('a');
 
@@ -485,7 +485,7 @@ test.describe('press and hold', () => {
       await openStopped(page);
       await watch(page);
       await point(page, 'pointerdown', { pointerType });
-      await page.clock.runFor(200);
+      await page.clock.runFor(300);
       await expect(button(page)).toHaveText('Close');
       await runTo(page, 'open');
       await expectOpen(page);
@@ -498,7 +498,7 @@ test.describe('press and hold', () => {
   test('starts from under the finger', async ({ page }) => {
     await openStopped(page);
     await point(page, 'pointerdown', { x: 0.85, y: 0.2 });
-    await page.clock.runFor(159);
+    await page.clock.runFor(249);
     await expectClosed(page);
     await runTo(page, 'parting');
     await page.clock.runFor(100);
@@ -523,13 +523,29 @@ test.describe('press and hold', () => {
     await point(page, 'pointermove', { by: -12 });
     await page.clock.runFor(400);
     await point(page, 'pointerup');
-    // A tap
-    await point(page, 'pointerdown');
-    await point(page, 'pointerup');
-    await point(page, 'click');
     await page.clock.runFor(400);
     expect(await statesOf(page)).toEqual([]);
     await expectClosed(page);
+    await expect(page).toHaveURL(/\/creative\/$/);
+  });
+
+  for (const pointerType of ['touch', 'pen'])
+    test(`a tap with a ${pointerType} opens the project, as a click does`, async ({ page }) => {
+      await open(page, 2);
+      await watch(page);
+      for (const type of ['pointerdown', 'pointerup', 'click']) await point(page, type, { pointerType });
+      await expect(page).toHaveURL(/\/projects\/wintrade\/$/);
+    });
+
+  test('letting go after a look opens nothing', async ({ page }) => {
+    await open(page, 2);
+    await point(page, 'pointerdown');
+    await expectOpen(page);
+    // Some browsers send a click after a long press too
+    await point(page, 'pointerup');
+    await point(page, 'click');
+    await expectClosed(page);
+    await page.waitForTimeout(300);
     await expect(page).toHaveURL(/\/creative\/$/);
   });
 
@@ -684,6 +700,15 @@ test.describe('with a real finger', () => {
     await context.close();
   });
 
+  test('a tap opens the project', async ({ browser, baseURL }) => {
+    const { context, page } = await phoneWith(browser, baseURL);
+    await open(page, 2);
+    const { x, y, width, height } = (await slab(page).boundingBox())!;
+    await page.touchscreen.tap(x + width / 2, y + height / 2);
+    await expect(page).toHaveURL(/\/projects\/wintrade\/$/);
+    await context.close();
+  });
+
   test('two fingers zoom', async ({ browser, baseURL }) => {
     const { context, page, touch } = await phoneWith(browser, baseURL);
     await openStopped(page);
@@ -711,9 +736,6 @@ test.describe('with a real finger', () => {
     await expectOpen(page);
     await touch('touchEnd');
     await expectClosed(page);
-    // The browser's click after a touch isn't the mouse's
-    await page.touchscreen.tap(x + width / 2, y + height / 2);
-    await page.waitForTimeout(300);
     await expect(page).toHaveURL(/\/creative\/$/);
     await expectToPart(page, () => cross(page));
     await page.mouse.down();

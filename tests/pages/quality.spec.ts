@@ -83,9 +83,17 @@ test.describe('readable by everyone', () => {
         test(`${path} with Contact open`, async ({ page }) => {
           await open(page, path);
           await page.getByRole('button', { name: 'Contact' }).click();
-          await expect(page.locator('.menu')).toHaveCSS('opacity', '1');
+          await expect(page.locator('#contact-menu')).toHaveCSS('opacity', '1');
           await expectReadable(page, 'Contact open');
         });
+
+      test('the menu of places on a phone', async ({ page }) => {
+        await page.setViewportSize({ width: 360, height: 740 });
+        await open(page, '/');
+        await page.getByRole('button', { name: 'Menu' }).click();
+        await expect(page.locator('#places')).toHaveCSS('opacity', '1');
+        await expectReadable(page, 'menu open');
+      });
 
       for (const path of projects)
         test(`${path} at step 2 of its example`, async ({ page }) => {
@@ -131,6 +139,67 @@ test.describe('readable by everyone', () => {
         await expectReadable(page, 'last screen');
       });
     });
+});
+
+test.describe('has room for a finger', () => {
+  /** The controls that take presses in less than 44px across or down, whatever they look like. Measured out from the middle, half a pixel at a time. */
+  const tooSmall = (page: Page, selector: string) =>
+    page.locator(selector).evaluateAll((all) =>
+      all.filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true })).flatMap((el) => {
+        // What's on the stage is in sight already, and scrolling there would go on to the next scene
+        if (!el.closest('.bar, .view')) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const { x, y, width, height } = el.getBoundingClientRect();
+        const [middleX, middleY] = [x + width / 2, y + height / 2];
+        // How far out it still takes a press
+        const reach = (dx: number, dy: number) => {
+          let far = 0;
+          while (far < 44 && el.contains(document.elementFromPoint(middleX + dx * (far + 0.5), middleY + dy * (far + 0.5)))) far += 0.5;
+          return far;
+        };
+        const [across, down] = [reach(-1, 0) + reach(1, 0), reach(0, -1) + reach(0, 1)];
+        // The last half pixel doesn't always count
+        return across >= 43.5 && down >= 43.5 ? [] : [`${el.ariaLabel ?? el.textContent!.trim()}, ${across} by ${down}`];
+      }),
+    );
+
+  for (const width of [1366, 390, 360, 320]) {
+    test(`on the formal side at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await open(page, '/');
+      expect(await tooSmall(page, '.bar :is(nav a, nav button, .side > *), .ask a, footer a')).toEqual([]);
+      await page.getByRole('button', { name: 'Contact' }).click();
+      await expect(page.locator('#contact-menu')).toHaveCSS('opacity', '1');
+      await atRest(page);
+      expect(await tooSmall(page, '#contact-menu :is(a, button)')).toEqual([]);
+      if (width > 640) return;
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Menu' }).click();
+      await expect(page.locator('#places')).toHaveCSS('opacity', '1');
+      await atRest(page);
+      expect(await tooSmall(page, '#places a')).toEqual([]);
+    });
+
+    test(`on a project page at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      for (const path of projects) {
+        await open(page, path);
+        expect(await tooSmall(page, '.facts a, .toc a, .next'), path).toEqual([]);
+      }
+    });
+
+    test(`on the creative side at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await open(page, '/creative/');
+      expect(await tooSmall(page, '.bar a, [data-dot], [data-go]')).toEqual([]);
+      for (let index = 0; index < projects.length; index++) {
+        await stageProject(page, index);
+        expect(await tooSmall(page, '.pips a, .cap .pill'), projects[index]).toEqual([]);
+      }
+      await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+      await expect(page.locator('.words')).toHaveCSS('opacity', '1');
+      expect(await tooSmall(page, '.acts a')).toEqual([]);
+    });
+  }
 });
 
 test.describe('never scrolls sideways', () => {
@@ -266,9 +335,9 @@ test('looks right when shared', async ({ page, request }) => {
 test('a tap on a control shows only its own press', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'WebKit only has this color on a real phone');
   const controls = {
-    '/': '.switch, .contact, .copy',
+    '/': '.switch, .contact, .more, .copy',
     '/creative/': '.switch, .pill, [data-go], [data-dot], .pips a, .slab',
-    '/projects/wintrade/': '.switch, .contact, .copy, .part button, .run button',
+    '/projects/wintrade/': '.switch, .contact, .more, .copy, .part button, .run button',
   };
   for (const [path, selector] of Object.entries(controls)) {
     await page.goto(path);

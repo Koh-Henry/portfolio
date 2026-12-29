@@ -2,6 +2,7 @@
 title: "WinTrade"
 summary: "Replays a trading day without peeking at what comes next."
 card: "Market replay, no peeking ahead"
+result: "On a made-up day, showed one rule saving $990 and an equally accurate one costing $990"
 line: "Replays a trading day without peeking at what comes next."
 when: "Dec 2026 – now"
 stack: ["Python", "TypeScript", "SQLite"]
