@@ -557,6 +557,27 @@ test.describe('pictures', () => {
     await expect(first(page).locator('.wait')).toHaveCount(0);
   });
 
+  test("moving over a card doesn't move the page", async ({ page, isMobile }) => {
+    test.skip(isMobile, 'for pointers');
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    for (const card of await page.locator('.card').all())
+      for (const past of [60, 200]) {
+        await page.mouse.move(2, 2);
+        const y = await card.evaluate((el, past) => {
+          scrollTo({ top: el.getBoundingClientRect().top + scrollY + past, behavior: 'instant' });
+          return scrollY;
+        }, past);
+        const box = (await card.boundingBox())!;
+        await page.mouse.move(box.x + 100, box.y + past + 100);
+        // The picture grows for half a second, and shrinks as long
+        await page.waitForTimeout(600);
+        await page.mouse.move(2, 2);
+        await page.waitForTimeout(600);
+        expect(await page.evaluate(() => scrollY)).toBeCloseTo(y, 1);
+      }
+  });
+
   test('a ready picture just shows', async ({ page }) => {
     await page.addInitScript(() => {
       const late: string[] = [];

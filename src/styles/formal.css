@@ -133,6 +133,8 @@ h2 { font-size: 2rem; line-height: 1.2; letter-spacing: -.015em; font-weight: 40
 /* Not every browser writes out what a missing picture showed, so its frame does */
 .pic[data-words] img { clip-path: inset(50%); }
 .pic[data-words]::before { content: attr(data-words); content: attr(data-words) / ""; position: absolute; inset: 0; padding: 10px 14px; font-size: 1rem; line-height: 1.4; }
+/* Firefox can hold the page's place by a picture, and would scroll along as this one grows */
+.card .pic img { overflow-anchor: none; }
 .card:hover .pic img { scale: 1.015; }
 .draw { background: none; color: var(--text); }
 .draw svg { display: block; width: 100%; height: 100%; }
