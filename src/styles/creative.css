@@ -197,7 +197,7 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
 .row:last-child { border-bottom: 2px solid var(--i); }
 .row h3 { font-size: min(5.4vw, 4.75rem); line-height: .95; font-weight: 900; font-stretch: 60%; white-space: nowrap; transition: font-stretch .45s var(--spring); }
 .row b { display: block; font-weight: 700; }
-.row span { white-space: nowrap; }
+.row span { display: block; }
 @media (hover: hover) {
   .row:hover h3 { font-stretch: 78%; }
 }

@@ -153,6 +153,38 @@ async function expectApart(page: Page, selector: string) {
     }
 }
 
+/** The lines a paragraph is set in, top to bottom */
+const linesOf = (paragraph: Element) => {
+  const lines: { top: number; words: string }[] = [];
+  const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    for (const { index, 0: word } of node.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      const { top, bottom } = range.getBoundingClientRect();
+      const last = lines.at(-1);
+      if (last && Math.abs(last.top - (top + bottom) / 2) < 4) last.words += ` ${word}`;
+      else lines.push({ top: (top + bottom) / 2, words: word });
+    }
+  }
+  return lines.map(({ words }) => words);
+};
+
+test("each job's dates have a line of their own", async ({ page }) => {
+  for (const [width, height] of [[1366, 650], [1024, 640], [768, 1024], [360, 740], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/creative/');
+    await page.evaluate(() => document.fonts.ready);
+    for (const [index, { dates }] of jobs.entries()) {
+      const row = page.locator('#work .row').nth(index);
+      expect(await row.locator('p').evaluate(linesOf), `${width} × ${height}`).toContain(dates);
+      expect(await row.locator('p').evaluate((p) => p.scrollWidth - p.clientWidth)).toBe(0);
+    }
+  }
+});
+
 test.describe('the first frame', () => {
   const cases = [
     { path: '/creative/', index: 0 },
