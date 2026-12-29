@@ -593,7 +593,18 @@ test.describe('the last screen', () => {
       for (let el = section.querySelector('h2') as Element | null; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
       return { radius, opacity, spare: radius - reach, inView: boxes.every((box) => box.top >= 0 && box.bottom <= innerHeight) };
     });
-  const settle = (page: Page) => page.waitForTimeout(350);
+  /** Until the circle has stopped growing and the words have finished fading, however slow the computer */
+  const settle = (page: Page) =>
+    contact(page).evaluate(async (section) => {
+      const panel = section.firstElementChild!;
+      const now = () => `${getComputedStyle(panel).clipPath} ${section.getBoundingClientRect().top} ${innerWidth}`;
+      for (let still = 0, last = ''; still < 5; ) {
+        await new Promise(requestAnimationFrame);
+        const same = now() === last && !section.getAnimations({ subtree: true }).some(({ playState }) => playState === 'running');
+        still = same ? still + 1 : 0;
+        last = now();
+      }
+    });
   const scrollToEnd = (page: Page) => page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   /** The words are either all there, on raspberry, or not there at all */
   const expectReadable = async (page: Page, when: string) => {
@@ -705,6 +716,8 @@ test.describe('the last screen', () => {
     await contact(page).evaluate((section) => scrollTo(0, section.getBoundingClientRect().top + scrollY + innerHeight * 0.4));
     await settle(page);
     const before = await look(page);
+    // WebKit only notes where a page is a quarter second after it stops scrolling
+    await page.waitForTimeout(1000);
     await page.reload();
     await settle(page);
     expect((await look(page)).radius).toBeCloseTo(before.radius, 0);
