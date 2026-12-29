@@ -84,6 +84,16 @@ test('only the formal side watches its pictures', async ({ page }) => {
   }
 });
 
+for (const path of [...sides, '/projects/wintrade/']) {
+  test(`${path} scrolls without showing a scroll bar`, async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 200 });
+    await page.goto(path);
+    expect(await page.evaluate(() => innerWidth - document.documentElement.clientWidth)).toBe(0);
+    await page.evaluate(() => scrollTo({ top: 100, behavior: 'instant' }));
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(20);
+  });
+}
+
 test('an unknown address gets a way back', async ({ page }) => {
   const response = await page.goto('/nope/');
   expect(response?.status()).toBe(404);

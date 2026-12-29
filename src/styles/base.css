@@ -1,5 +1,8 @@
 /* Shared by both looks. Each look's stylesheet imports it. */
 *, *::before, *::after { box-sizing: border-box; min-width: 0; }
+/* The page scrolls without showing a bar. Safari before 18.2 only knows the second way. */
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
 body { margin: 0; }
 h1, h2, h3, p, dl, dt, dd { margin: 0; }
 a { color: inherit; }
