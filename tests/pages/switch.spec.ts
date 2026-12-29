@@ -137,6 +137,12 @@ async function expectAtRest(page: Page) {
   await expect(page.locator('html')).not.toHaveClass(/leaving/);
 }
 
+/** Makes a browser say as little as Safari does before version 26.2. Runs in the page. */
+function hideDestinations() {
+  for (const name of ['NavigationActivation', 'navigation']) Reflect.deleteProperty(window, name);
+  Object.defineProperty(PageSwapEvent.prototype, 'activation', { get: () => null });
+}
+
 test.beforeEach(({ page }) => record(page));
 
 test.describe('the switch', () => {
@@ -155,6 +161,31 @@ test.describe('the switch', () => {
     expect(arrival).toMatchObject({ path: '/', hasTransition: true, types: ['close'], pictures: [], parts: { root: { before: 'close', after: 'none' } } });
     expect(arrival.circle).toEqual(on(arrival.knob));
   });
+
+  for (const safari of ['', ', in a Safari that does not say where a page is going'])
+    test(`the link in the footer opens the creative side out of the switch too${safari}`, async ({ page }) => {
+      if (safari) await page.addInitScript(hideDestinations);
+      await open(page, '/');
+      const link = page.getByRole('contentinfo').getByRole('link', { name: 'Creative side' });
+      await link.scrollIntoViewIfNeeded();
+      const y = await place(page);
+      await link.click();
+      await expect(page).toHaveURL(/\/creative\/$/);
+      const { leftWith, arrival } = await journey(page);
+      expect(arrival).toMatchObject({ path: '/creative/', hasTransition: true, types: ['open'], pictures: [], parts: { root: { before: 'none', after: 'open' }, knob: {} } });
+      // The bar is part of the page it's on, so it stays in sight until the circle has covered it
+      expect(arrival.parts).not.toHaveProperty('bar');
+      expect(arrival.circle).toEqual(on(leftWith.knob));
+      if (safari) return;
+
+      await page.goBack();
+      await expect(page).toHaveURL(/:\d+\/$/);
+      const back = (await journey(page)).arrival;
+      expect(back).toMatchObject({ types: ['close'], parts: { root: { before: 'close', after: 'none' } } });
+      expect(back.circle).toEqual(on(back.knob));
+      expect(Math.abs((await place(page)) - y)).toBeLessThan(2);
+      await expectAtRest(page);
+    });
 
   test('goes from a project page to that project', async ({ page }) => {
     await open(page, '/projects/wintrade/');
@@ -376,10 +407,7 @@ test.describe('a picture travels', () => {
   });
 
   test('in a Safari that does not say where a page is going', async ({ page }) => {
-    await page.addInitScript(() => {
-      for (const name of ['NavigationActivation', 'navigation']) Reflect.deleteProperty(window, name);
-      Object.defineProperty(PageSwapEvent.prototype, 'activation', { get: () => null });
-    });
+    await page.addInitScript(hideDestinations);
     await open(page, '/');
     await card(page, 'precision-arena').click();
     await expect(page).toHaveURL(/\/projects\/precision-arena\/$/);

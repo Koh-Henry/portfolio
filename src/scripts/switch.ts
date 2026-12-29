@@ -36,10 +36,10 @@ export function mountSwitch(link: HTMLAnchorElement): void {
   addEventListener('keydown', ({ key }) => {
     if (key === 'Escape') reset();
   });
-  // The visitor gets what they pressed last
+  // The visitor gets what they pressed last. With no press to undo, `leaving` is about a link that was just pressed.
   addEventListener('click', ({ target }) => {
     const pressed = (target as Element).closest('a, button');
-    if (pressed && pressed !== link) reset();
+    if (timer && pressed && pressed !== link) reset();
   });
   // Back can bring the page out of memory just as it was left. The knob goes back while nobody sees it.
   const settle = () => {

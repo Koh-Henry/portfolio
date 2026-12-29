@@ -65,14 +65,73 @@ test.describe('what it says', () => {
     const resumes = page.getByRole('link', { name: 'Resume' });
     await expect(resumes).toHaveCount(2);
     for (const resume of await resumes.all()) await expect(resume).toHaveAttribute('href', '/resume.pdf');
-    await expect(page.getByRole('link', { name: 'How this site is built' })).toHaveAttribute('href', site.source);
+    const footer = page.getByRole('contentinfo').getByRole('link');
+    await expect(footer).toHaveText(['Creative side', 'GitHub', 'How this site is built']);
+    expect(await footer.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual(['/creative/', site.github, site.source]);
     await expect(
       page.getByRole('link', { name: 'Creative, off. Go to the creative side', exact: true }),
     ).toHaveAttribute('href', '/creative/');
   });
 });
 
+test('Resume and Contact answer the mouse in the same way', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'for a mouse');
+  await page.goto('/');
+  const [resume, contact] = [page.getByRole('banner').getByRole('link', { name: 'Resume' }), page.getByRole('button', { name: 'Contact' })];
+  const ground = (el: typeof resume) => el.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const plain = await ground(contact);
+  expect(await ground(resume)).toBe(plain);
+  await contact.hover();
+  const hovered = await ground(contact);
+  expect(hovered).not.toBe(plain);
+  await resume.hover();
+  expect(await ground(resume)).toBe(hovered);
+  expect(await ground(contact)).toBe(plain);
+  // The switch shows it with its knob
+  await page.locator('.switch').hover();
+  expect(await ground(page.locator('.switch'))).toBe(plain);
+  await contact.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(resume).toBeFocused();
+  await expect(resume).toHaveCSS('outline-style', 'solid');
+});
+
 test.describe('how it fits', () => {
+  test('GPA is never alone on a line', async ({ page }) => {
+    for (const width of [1366, 1280, 1920, 1000, 768, 390, 360, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      const before = await page.locator('#about dd').first().evaluate((fact) => {
+        const text = fact.firstChild as Text;
+        const topOf = (at: number) => {
+          const range = document.createRange();
+          range.setStart(text, at);
+          range.setEnd(text, at + 1);
+          return range.getBoundingClientRect().top;
+        };
+        const at = text.data.indexOf('GPA');
+        return { word: text.data.slice(at - 7, at), isBeside: Math.abs(topOf(at) - topOf(at - 3)) < 2 };
+      });
+      expect(before, `${width} px`).toEqual({ word: 'minor. ', isBeside: true });
+    }
+  });
+
+  test('the footer keeps its links apart, and inside the page', async ({ page }) => {
+    for (const width of [1366, 390, 360, 320, 274]) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      const links = await page.getByRole('contentinfo').getByRole('link').evaluateAll((all) => all.map((link) => link.getBoundingClientRect().toJSON() as DOMRect));
+      for (const [index, a] of links.entries()) {
+        expect(a.left >= 0 && a.right <= width, `${width} px`).toBe(true);
+        // One line each
+        expect(a.height, `${width} px`).toBeLessThan(40);
+        for (const b of links.slice(index + 1)) expect(a.right + 20 <= b.left || a.bottom + 4 <= b.top, `${width} px`).toBe(true);
+      }
+    }
+  });
+
   test('the essentials show without scrolling', async ({ page, isMobile }) => {
     test.skip(isMobile, 'for laptops');
     await page.goto('/');
