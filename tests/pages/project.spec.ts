@@ -41,7 +41,8 @@ for (const [id, { title, facts, next, sections, ground }] of all) {
   test.describe(title, () => {
     test('has its facts, sections and next project', async ({ page }) => {
       await page.goto(`/projects/${id}/`);
-      await expect(page).toHaveTitle(`${title}, by Henry Koh`);
+      await expect(page).toHaveTitle(`${title} – Henry Koh’s portfolio`);
+      await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', `${title} – Henry Koh’s portfolio`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
       const values = page.locator('.facts').getByRole('definition');
       for (const fact of facts) await expect(values.getByText(fact, { exact: true })).toBeVisible();
