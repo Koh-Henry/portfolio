@@ -535,6 +535,26 @@ test.describe('the bar', () => {
   });
 });
 
+test("a wide font that stands in for the page's own doesn't move what comes after the greeting", async ({ page, isMobile }) => {
+  test.skip(isMobile, 'for laptops');
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  for (const width of [1366, 1100, 900]) {
+    await page.setViewportSize({ width, height: 650 });
+    const [own, standIn] = await page.evaluate(() => {
+      const root = document.documentElement;
+      const place = () => document.querySelector('.grid')!.getBoundingClientRect().top + scrollY;
+      const own = place();
+      // Linux has no Times New Roman, and what it has instead is about as wide as this
+      root.style.setProperty('--font-formal', 'Georgia, serif');
+      const standIn = place();
+      root.style.removeProperty('--font-formal');
+      return [own, standIn];
+    });
+    expect(standIn, `${width}px`).toBeCloseTo(own!, 0);
+  }
+});
+
 test.describe('pictures', () => {
   const first = (page: Page) => page.locator('.card').first();
 

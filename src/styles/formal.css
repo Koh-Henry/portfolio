@@ -117,7 +117,8 @@ h2 { font-size: 2rem; line-height: 1.2; letter-spacing: -.015em; font-weight: 40
 .hi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: end; padding-top: 14px; }
 .hi p { font-size: clamp(1.5rem, 2.8vw, 2rem); line-height: 1.3; letter-spacing: -.01em; color: var(--muted); }
 .hi h1 + p { margin-top: 14px; }
-.ask { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; padding-left: 20px; }
+/* Until the page's font is there, a wider one can give its words one more line. That one goes up into the free space, so nothing below moves. */
+.ask { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin-top: -2.4rem; padding-left: 20px; }
 .ask p { max-width: 15em; line-height: 1.2; color: var(--text); text-wrap: balance; }
 
 /* Projects. A card spans a short row and a tall one, which staggers the two columns: the heading has the first short row. */
@@ -288,7 +289,7 @@ td b { font-weight: 600; }
   /* Under 386px the padding gives way evenly, so each word stays in the middle of its ground */
   .more, .side > button, .side > a { padding-inline: min(9px, (100cqw - 314px) / 8); }
   .hi { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 16px; }
-  .ask { padding: 0; }
+  .ask { margin: 0; padding: 0; }
   .grid { display: flex; flex-direction: column; margin-top: 48px; }
   .pic { flex: none; aspect-ratio: 1600 / 1000; }
   .card h3 span { flex-basis: 100%; }
