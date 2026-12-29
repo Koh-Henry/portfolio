@@ -35,6 +35,7 @@ export function mountHenry(section: HTMLElement): void {
   const play = find('[data-go]');
   const [timeBar, label] = [play.querySelector('i')!, play.querySelector('span')!];
   const invitation = label.textContent;
+  const dotInvitation = dot.getAttribute('aria-label')!;
   const cover = find('.cover');
   const [result, score, status] = [find('[data-result]'), find('[data-score]'), find('[role="status"]')];
   const glass = createGlass(section.querySelector('.glass')!);
@@ -221,6 +222,8 @@ export function mountHenry(section: HTMLElement): void {
     section.dataset.phase = phase;
     result.hidden = phase !== 'over';
     label.textContent = phase === 'over' ? 'Play again' : invitation;
+    // It starts a round, and in one it's what to hit
+    dot.setAttribute('aria-label', phase === 'playing' ? 'Target' : dotInvitation);
     countdown?.cancel();
     // The browser moves this one by itself, so between hits there's nothing left to draw
     if (phase === 'playing') countdown = timeBar.animate({ transform: ['scaleX(1)', 'scaleX(0)'] }, { duration: ROUND_MS, fill: 'forwards' });

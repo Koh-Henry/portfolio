@@ -31,6 +31,7 @@ const problems = pageProblems(project, headings);
 if (problems.length) throw new Error(`${entry.id}.md isn't complete. ${problems.join('. ')}`);
 
 const facts = [
+  { label: 'My part', text: project.part },
   { label: 'With', text: project.with },
   { label: 'When', text: project.when },
   // \u00A0 keeps a name and its version on one line
@@ -57,6 +58,10 @@ const nextName = splitName(next.data.title);
     <div class="band">
       <h1>{name.start}<span class="last">{name.last}<i aria-hidden="true"></i></span></h1>
       <p>{project.summary}</p>
+      <dl class="facts">
+        {facts.map(({ label, text }) => <div class={label === 'My part' ? 'wide' : undefined}><dt>{label}</dt><dd>{text}</dd></div>)}
+        <div><dt>Code</dt><dd>{project.repo ? <a href={project.repo}>GitHub</a> : 'Private'}</dd></div>
+      </dl>
       {
         hero ? (
           <div class="pic" data-focus={hero.focus} data-picture={entry.id}>
@@ -75,10 +80,6 @@ const nextName = splitName(next.data.title);
         )
       }
     </div>
-    <dl class="facts">
-      {facts.map(({ label, text }) => <div><dt>{label}</dt><dd>{text}</dd></div>)}
-      <div><dt>Code</dt><dd>{project.repo ? <a href={project.repo}>GitHub</a> : 'Private'}</dd></div>
-    </dl>
 
     <div class="cols">
       <div class="words">

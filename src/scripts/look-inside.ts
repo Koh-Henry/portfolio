@@ -6,8 +6,8 @@ type Spot = [x: number, y: number];
 
 /** Opening and closing take about half a second each, and the cursor's trail heals in eight tenths. By now it's all over, whether or not the browser drew it. */
 const longest = 1_000;
-/** A press this long looks inside. If the finger has moved farther than this meanwhile, in pixels, it's a swipe. */
-const [hold, swipe] = [160, 8];
+/** A press this long looks inside, and a shorter one is a tap. If the finger has moved farther than this meanwhile, in pixels, it's a swipe. */
+const [hold, swipe] = [250, 8];
 /** How wide the cursor parts the picture, and how much that swells, in cells */
 const [width, swell] = [21, 1.6];
 /** A slow hand moves the cursor a pixel at a time, this many ms apart. The liquid doesn't heal in between. */
@@ -34,6 +34,8 @@ export function mountLookInside(slab: HTMLElement, stage: Stage): void {
   let cursor = '';
   let press: { id: number; x: number; y: number; timer: number; isLooking: boolean } | null = null;
   let pointer = 'mouse';
+  /** Whether the last press looked inside, so that letting go doesn't count as a tap too */
+  let hasLooked = false;
 
   const picture = () => projects[stage.current()]!.picture;
   const canMove = () => !calm.matches && picture().complete && picture().naturalWidth > 0;
@@ -170,18 +172,19 @@ export function mountLookInside(slab: HTMLElement, stage: Stage): void {
   });
 
   slab.addEventListener('click', (event) => {
-    if (pointer !== 'mouse' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (hasLooked || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     projects[stage.current()]!.link.click();
   });
 
   slab.addEventListener('pointerdown', (event) => {
     pointer = event.pointerType;
+    hasLooked = false;
     if (pointer === 'mouse' || !event.isPrimary) return;
     letGo();
     if (liquid.opened) return;
     const from = spotOf(event);
     const isHeld = () => {
-      press!.isLooking = true;
+      press!.isLooking = hasLooked = true;
       look(true, from);
     };
     press = { id: event.pointerId, x: event.clientX, y: event.clientY, timer: window.setTimeout(isHeld, hold), isLooking: false };

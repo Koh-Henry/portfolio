@@ -84,15 +84,35 @@ test('only the formal side watches its pictures', async ({ page }) => {
   }
 });
 
-for (const path of [...sides, '/projects/wintrade/']) {
-  test(`${path} scrolls without showing a scroll bar`, async ({ page }) => {
+// The formal side is for reading, so it says how much there is. The creative one has its dots for that.
+for (const [path, hasBar] of [['/', true], ['/projects/wintrade/', true], ['/creative/', false]] as const) {
+  test(`${path} scrolls ${hasBar ? 'with' : 'without'} a scroll bar`, async ({ page, browserName }) => {
     await page.setViewportSize({ width: 800, height: 200 });
     await page.goto(path);
-    expect(await page.evaluate(() => innerWidth - document.documentElement.clientWidth)).toBe(0);
+    const { width, style } = await page.evaluate(() => ({ width: innerWidth - document.documentElement.clientWidth, style: getComputedStyle(document.documentElement).scrollbarWidth }));
+    // Playwright's Firefox hides it on every page
+    if (browserName !== 'firefox' || !hasBar) expect(style).toBe(hasBar ? 'auto' : 'none');
+    // The other two draw theirs over the page here
+    if (browserName === 'chromium') expect(width > 0).toBe(hasBar);
     await page.evaluate(() => scrollTo({ top: 100, behavior: 'instant' }));
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(20);
   });
 }
+
+for (const path of [...sides, '/projects/wintrade/', '/nope/'])
+  test(`the first Tab on ${path} offers to skip the bar`, async ({ page, isMobile }) => {
+    test.skip(isMobile, 'for laptops');
+    await page.goto(path);
+    const skip = page.getByRole('link', { name: 'Skip to content' });
+    await expect(skip).not.toBeInViewport();
+    await page.keyboard.press('Tab');
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement!.closest('main'))).toBe(true);
+    await expect(skip).not.toBeInViewport();
+  });
 
 test('an unknown address gets a way back', async ({ page }) => {
   const response = await page.goto('/nope/');

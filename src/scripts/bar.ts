@@ -3,8 +3,15 @@ const copiedTime = 1600;
 const arrivedAfter = 500;
 
 export function mountBar(header: HTMLElement): void {
+  const [more, places, contact, addresses] = ['.more', '.places', '.contact', '#contact-menu'].map((selector) => header.querySelector<HTMLElement>(selector)!) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
   markPlace(header.querySelector('nav')!);
-  mountContact(header.querySelector('.contact')!, header.querySelector('.menu')!);
+  mountMenu(more, places);
+  mountMenu(contact, addresses);
+  // The place is on this page, so nothing else would close it
+  places.addEventListener('click', ({ target }) => {
+    if ((target as Element).matches('a')) places.hidePopover?.();
+  });
+  mountCopy(addresses, header.querySelector('[role="status"]')!);
 }
 
 /** Marks the section on screen. The ground's front edge leads, and its back edge catches up. */
@@ -15,19 +22,13 @@ function markPlace(nav: HTMLElement): void {
   const experience = document.getElementById('experience');
   const about = document.getElementById('about');
   let now = -1;
-  // The first project is already in view at the top, so asking for Projects may not scroll at all. The request counts until
-  // another section is asked for, or the page moves down with most of the greeting gone. Going to Projects moves it up to the top.
-  let askedForProjects = false;
-  let lastScroll = 0;
   // Until this time, the page is on its way to a pressed link. Each move puts it off.
   let arrival = 0;
   const isOnTheWay = () => performance.now() < arrival;
   const setOff = () => (arrival = performance.now() + arrivedAfter);
 
-  const mark = (wanted: number) => {
-    // Phones hide the last links, and Projects stands in for them
-    const next = Math.min(wanted, links.filter((link) => link.offsetWidth).length - 1);
-    if (next === now || next < 0) return;
+  const mark = (next: number) => {
+    if (next === now) return;
     const outer = nav.getBoundingClientRect();
     const inner = links[next]!.getBoundingClientRect();
     glide.className = `glide on ${now < 0 ? '' : next > now ? 'fwd' : 'back'}`;
@@ -44,9 +45,6 @@ function markPlace(nav: HTMLElement): void {
     // Project pages have no sections to follow
     if (!experience || !about) return mark(start);
     const passed = (section: HTMLElement) => section.getBoundingClientRect().top < innerHeight * 0.45;
-    const pastGreeting = scrollY > 140;
-    if (pastGreeting && scrollY > lastScroll) askedForProjects = false;
-    lastScroll = scrollY;
     if (isOnTheWay()) {
       setOff();
       return;
@@ -54,11 +52,8 @@ function markPlace(nav: HTMLElement): void {
     const atEnd = scrollY > 0 && scrollY + innerHeight > document.documentElement.scrollHeight - 4;
     if (passed(about) || atEnd) mark(3);
     else if (passed(experience)) mark(2);
-    else mark(pastGreeting || askedForProjects ? 1 : 0);
-  };
-  const readAddress = () => {
-    askedForProjects = location.hash === '#projects';
-    spy();
+    // On a tall screen the projects are high up from the start, so they count once most of the greeting is gone
+    else mark(scrollY > 140 ? 1 : 0);
   };
   const takeOver = () => {
     if (!isOnTheWay()) return;
@@ -76,33 +71,27 @@ function markPlace(nav: HTMLElement): void {
   links.forEach((link, index) =>
     link.addEventListener('click', (event) => {
       if (!about || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      askedForProjects = index === 1;
       setOff();
       mark(index);
     }),
   );
   for (const type of ['wheel', 'touchstart', 'keydown']) addEventListener(type, takeOver, { passive: true });
   addEventListener('scroll', spy, { passive: true });
-  addEventListener('hashchange', readAddress);
   addEventListener('resize', placeAgain);
   document.fonts.ready.then(placeAgain);
-  readAddress();
+  spy();
 }
 
-function mountContact(contact: HTMLElement, menu: HTMLElement): void {
-  const mail = menu.querySelector<HTMLAnchorElement>('.mail')!;
-  const copy = menu.querySelector<HTMLButtonElement>('.copy')!;
-  const label = copy.querySelector('span')!;
-  const address = label.textContent!;
-  let reset = 0;
-
-  // Opens under its button, and grows from it
+/** Opens under its button, and grows from it */
+function mountMenu(button: HTMLElement, menu: HTMLElement): void {
   const place = () => {
-    const button = contact.getBoundingClientRect();
-    const middle = button.left + button.width / 2;
+    const from = button.getBoundingClientRect();
+    // In a wider window the bar can have room for what's in the menu, and then its button goes
+    if (!from.width) return menu.hidePopover?.();
+    const middle = from.left + from.width / 2;
     const width = parseFloat(getComputedStyle(menu).width);
     const left = Math.max(12, Math.min(middle - width / 2, document.documentElement.clientWidth - width - 12));
-    menu.style.inset = `${button.bottom + 10}px auto auto ${left}px`;
+    menu.style.inset = `${from.bottom + 10}px auto auto ${left}px`;
     menu.style.setProperty('--ox', `${middle - left}px`);
   };
   menu.addEventListener('beforetoggle', (event) => {
@@ -110,11 +99,22 @@ function mountContact(contact: HTMLElement, menu: HTMLElement): void {
   });
   addEventListener('resize', place);
   // Safari doesn't focus a button on click, and Escape only returns focus that was in the menu
-  for (const button of [contact, copy]) button.addEventListener('click', () => button.focus());
+  button.addEventListener('click', () => button.focus());
+}
+
+/** With a script, the address is copied instead of opening a mail program */
+function mountCopy(menu: HTMLElement, status: HTMLElement): void {
+  const mail = menu.querySelector<HTMLAnchorElement>('.mail')!;
+  const copy = menu.querySelector<HTMLButtonElement>('.copy')!;
+  const label = copy.querySelector('span')!;
+  const address = label.textContent!;
+  let reset = 0;
 
   mail.hidden = true;
   copy.hidden = false;
   copy.addEventListener('click', async () => {
+    // As above, for Safari
+    copy.focus();
     try {
       await navigator.clipboard.writeText(address);
     } catch {
@@ -122,11 +122,12 @@ function mountContact(contact: HTMLElement, menu: HTMLElement): void {
       return;
     }
     copy.classList.add('done');
-    label.textContent = 'Copied';
+    label.textContent = status.textContent = 'Copied';
     clearTimeout(reset);
     reset = window.setTimeout(() => {
       copy.classList.remove('done');
       label.textContent = address;
+      status.textContent = '';
     }, copiedTime);
   });
 }

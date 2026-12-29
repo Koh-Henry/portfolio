@@ -236,6 +236,7 @@ const address = new URL(Astro.url.pathname, Astro.site);
     <slot name="head" />
   </head>
   <body>
+    <a class="skip" href="#top">Skip to content</a>
     <slot />
     {
       look === 'formal' && (

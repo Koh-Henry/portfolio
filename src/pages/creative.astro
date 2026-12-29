@@ -42,12 +42,12 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
     <Switch href="/" on={true} />
   </header>
 
-  <main>
+  <main id="top">
     <section class="hero" id="henry" data-phase="ready" aria-label="Henry">
       <canvas class="needs-js" data-dust aria-hidden="true"></canvas>
       <div class="title">
         <h1><span class="sr">Henry</span><span aria-hidden="true" class="name"><b>H</b><b>E</b><b>N</b><b>R</b><b>Y</b></span></h1>
-        <button type="button" class="dot needs-js" data-dot aria-label="Target"></button>
+        <button type="button" class="dot needs-js" data-dot aria-label="Start the 15-second aim round"></button>
         <noscript><i class="dot"></i></noscript>
       </div>
       <div class="result" data-result hidden>
@@ -157,6 +157,7 @@ ${current} .pips a:nth-child(${index + 1}){background:var(--i)}`;
             <PullLink class="pill" pull="strong" href="/resume.pdf">Resume</PullLink>
             <PullLink class="pill" pull="strong" href={`mailto:${site.email}`}>Email</PullLink>
             <PullLink class="pill" pull="strong" href={site.github}>GitHub</PullLink>
+            {site.linkedin && <PullLink class="pill" pull="strong" href={site.linkedin}>LinkedIn</PullLink>}
           </div>
         </div>
         <i class="cover"></i>

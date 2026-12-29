@@ -10,7 +10,7 @@ interface Props {
 }
 
 const { entry, index } = Astro.props;
-const { title, card, hero } = entry.data;
+const { title, card, result, stack, hero } = entry.data;
 const { row, column } = cardCell(index);
 const first = index === 0;
 
@@ -25,6 +25,8 @@ if (!hero && !Drawing) throw new Error(`${entry.id}.md has no hero picture, so i
     {title} <span>{card}</span>
     <svg class="go" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M3 11 11 3M4.5 3H11v6.5" /></svg>
   </h3>
+  <p class="result">{result}</p>
+  <p class="stack">{stack.join(', ')}</p>
   {
     hero ? (
       <div class="pic" data-focus={hero.focus} data-picture={entry.id}>

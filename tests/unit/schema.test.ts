@@ -23,7 +23,9 @@ const valid = () => ({
   title: 'PrecisionArena',
   summary: 'An aim trainer.',
   card: 'Aim trainer',
+  result: 'Faster rounds.',
   line: 'Aim trainer.',
+  part: 'The server',
   when: 'Nov 2026 – now',
   stack: ['C#'],
   order: 1,
@@ -43,7 +45,7 @@ const omit = (object: object, field: string) => Object.fromEntries(Object.entrie
 
 test('accepts a complete project', () => expect(parse(valid()).success).toBe(true));
 
-test.each(['title', 'summary', 'card', 'line', 'when', 'stack', 'order', 'team', 'palette', 'overview', 'diagram'])(
+test.each(['title', 'summary', 'card', 'result', 'line', 'when', 'stack', 'order', 'team', 'palette', 'overview', 'diagram'])(
   'refuses a project with no %s',
   (field) => expect(parse(omit(valid(), field)).success).toBe(false),
 );
@@ -53,7 +55,7 @@ test('curls the words a visitor reads, and leaves names for code alone', () => {
   const read = 'It’s here';
   const { diagram, hero, ...project } = parse({
     ...valid(),
-    ...Object.fromEntries(['title', 'summary', 'card', 'line', 'with', 'when'].map((field) => [field, typed])),
+    ...Object.fromEntries(['title', 'summary', 'card', 'result', 'line', 'with', 'part', 'when'].map((field) => [field, typed])),
     stack: [typed],
     hero: { ...valid().hero, alt: typed },
     overview: [typed],
@@ -65,7 +67,7 @@ test('curls the words a visitor reads, and leaves names for code alone', () => {
     },
   }).data!;
   expect(project).toMatchObject({
-    title: read, summary: read, card: read, line: read, with: read, when: read, stack: [read], overview: [read], shortHeadings: { [read]: read },
+    title: read, summary: read, card: read, result: read, line: read, with: read, part: read, when: read, stack: [read], overview: [read], shortHeadings: { [read]: read },
   });
   expect(hero!.alt).toBe(read);
   expect(diagram).toEqual({
@@ -80,6 +82,11 @@ test('refuses a misspelled field', () => expect(parse({ ...valid(), sumary: 'x' 
 test('a project with no picture needs a front', () => {
   expect(parse({ ...valid(), hero: undefined }).success).toBe(false);
   expect(parse({ ...valid(), hero: undefined, front: 'x' }).success).toBe(true);
+});
+
+test('a team project says which part was mine', () => {
+  expect(message(omit(valid(), 'part'))).toMatch(/part/);
+  expect(parse({ ...omit(valid(), 'part'), team: false }).success).toBe(true);
 });
 
 test('refuses colors nobody can read', () => {

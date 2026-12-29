@@ -13,7 +13,8 @@ const moreScreens = [
 ] as const;
 
 const hero = (page: Page) => page.locator('#henry');
-const dot = (page: Page) => page.getByRole('button', { name: 'Target' });
+/** It starts a round, and in one it's the target */
+const dot = (page: Page) => page.getByRole('button', { name: /^(Start the 15-second aim round|Target)$/ });
 const play = (page: Page) => page.locator('[data-go]');
 const letters = (page: Page) => page.locator('#henry b');
 const result = (page: Page) => page.locator('[data-result]');
@@ -413,6 +414,20 @@ test.describe('the round', () => {
     const { x, y, width } = (await dot(page).boundingBox())!;
     await page.mouse.click(x > page.viewportSize()!.width / 2 ? x - 30 : x + width + 30, y);
     await expect(page.locator('[data-tally]')).toHaveText('3 hits, 75%');
+  });
+
+  test('the dot says what a press does, before a round and in one', async ({ page }) => {
+    await openWithClock(page);
+    const button = page.locator('[data-dot]');
+    await expect(button).toHaveAccessibleName('Start the 15-second aim round');
+    await button.click();
+    await expectPhase(page, 'playing');
+    await expect(button).toHaveAccessibleName('Target');
+    await page.clock.runFor(15_000);
+    await expectPhase(page, 'over');
+    await page.locator('#work').scrollIntoViewIfNeeded();
+    await expectPhase(page, 'ready');
+    await expect(button).toHaveAccessibleName('Start the 15-second aim round');
   });
 
   test('starts from Play too', async ({ page }) => {
