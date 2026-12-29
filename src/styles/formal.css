@@ -73,6 +73,8 @@ a:hover { text-decoration-color: currentColor; }
 @starting-style { .menu:popover-open { transform: scale(.6); opacity: 0; } }
 .menu a, .menu button { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 10px 12px; border: 0; border-radius: 6px; background: none; text-decoration: none; text-align: left; cursor: pointer; font-size: 1.0625rem; line-height: 1.3; }
 .menu a:hover, .menu button:hover { background: var(--card); }
+/* They show a press in their own way */
+.switch, .contact, .copy, .part button, .run button { -webkit-tap-highlight-color: transparent; }
 .swap { display: grid; flex: none; width: 18px; height: 18px; }
 .swap svg { grid-area: 1 / 1; transition: opacity .2s, filter .2s, scale .2s; }
 .swap .tick, .done .pages { opacity: 0; filter: blur(4px); scale: .7; }

@@ -37,6 +37,8 @@ main { container-type: inline-size; }
 /* The ring shows on Login System, whose dot is close to the cream around it */
 .switch:hover .knob { left: 17px; width: 22px; }
 .switch.flip .knob { left: 3px; width: 18px; animation: squash .34s var(--out); }
+/* They show a press in their own way */
+.switch, .pill, .go, .pips a { -webkit-tap-highlight-color: transparent; }
 @keyframes squash { 0% { left: 21px; width: 18px; } 45% { left: 6px; width: 30px; } 100% { left: 3px; width: 18px; } }
 
 /*
