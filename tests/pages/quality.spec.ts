@@ -285,8 +285,9 @@ test.describe('stays light', () => {
     test(`${path} sends at most ${limit} KB of scripts`, async ({ page }) => {
       await page.goto(path);
       const bytes = await page.evaluate(async () => {
-        // A script with a type of its own, such as JSON, is data and not code
-        const scripts = [...document.scripts].filter(({ type }) => !type || type === 'module');
+        // A script with a type of its own, such as JSON, is data and not code.
+        // The one that counts visits (2 KB) is Vercel's. Only Vercel has it, so here its address gives the 404 page.
+        const scripts = [...document.scripts].filter(({ type, src }) => (!type || type === 'module') && !src.includes('/_vercel/'));
         const code = await Promise.all(scripts.map(async ({ src, text }) => (src ? (await fetch(src)).text() : text)));
         const compressed = new Blob(code).stream().pipeThrough(new CompressionStream('gzip'));
         return (await new Response(compressed).arrayBuffer()).byteLength;

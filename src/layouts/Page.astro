@@ -1,6 +1,5 @@
 ---
 import { Font } from 'astro:assets';
-import Analytics from '@vercel/analytics/astro';
 // Inlined as text: a plain import would send both looks to every page, and their rules would clash.
 import creativeCss from '../styles/creative.css?inline';
 import formalCss from '../styles/formal.css?inline';
@@ -235,7 +234,8 @@ const address = new URL(Astro.url.pathname, Astro.site);
     <Font cssVariable={`--font-${look}`} preload />
     <style is:inline set:html={look === 'formal' ? formalCss : creativeCss}></style>
     <slot name="head" />
-    <Analytics />
+    {/* Counts visits, without cookies. Only Vercel has this file. The package for it does the same, but adds 1 KB and breaks a reload in Safari. */}
+    <script is:inline async src="/_vercel/insights/script.js"></script>
   </head>
   <body>
     <a class="skip" href="#top">Skip to content</a>

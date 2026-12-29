@@ -2,7 +2,7 @@
 
 One site with two front pages. `/` is formal and quick to read. `/creative/` is for playing with. A switch at the top moves between them, and both lead to the same project pages.
 
-It's a static [Astro](https://astro.build/) site in TypeScript and plain CSS, built and hosted by Vercel. It has no UI framework, animation library or 3D library, and no analytics or cookies.
+It's a static [Astro](https://astro.build/) site in TypeScript and plain CSS, built and hosted by Vercel. It has no UI framework, animation library or 3D library, and no cookies. Vercel Web Analytics counts the visits.
 
 ## The dot
 

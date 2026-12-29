@@ -166,8 +166,9 @@ export function mountStage(section: HTMLElement): Stage {
       if (dot.matches(':focus-visible')) return dot.blur();
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      // Pressed again, it would only make Back do nothing
-      if (dot.hash !== location.hash) history.pushState(null, '', dot.hash);
+      // Pressed again, it would only make Back do nothing.
+      // It gets the whole address, because Vercel's script takes a bare #name for another page and counts a visit.
+      if (dot.hash !== location.hash) history.pushState(null, '', dot.href);
       seek(index);
     }),
   );

@@ -583,6 +583,23 @@ test.describe('the side dots work', () => {
     expect(now.place).toBeCloseTo(0, 1);
   });
 
+  test("a click isn't counted as another visit", async ({ page }) => {
+    // Vercel's script reads a new address from the top of the site, not from this page. If that's another page, it counts a visit.
+    await page.addInitScript(() => {
+      const pushed: string[] = [];
+      Object.assign(window, { pushed });
+      const push = history.pushState.bind(history);
+      history.pushState = (state, unused, url) => {
+        pushed.push(new URL(url!, location.origin).pathname);
+        push(state, unused, url);
+      };
+    });
+    await open(page);
+    await dots(page).nth(1).click();
+    await expect(page).toHaveURL(/\/creative\/#/);
+    expect(await page.evaluate(() => (window as unknown as { pushed: string[] }).pushed)).toEqual(['/creative/']);
+  });
+
   test('pressing the same one again adds nothing for Back to undo', async ({ page }) => {
     await open(page);
     const projects = await projectsOn(page);

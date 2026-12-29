@@ -65,8 +65,12 @@ test('each side gets only its own stylesheet', async ({ page }) => {
 test('no page waits for a script file', async ({ page }) => {
   // A script imported by two pages becomes a file of its own, and then arrives too late to cover a late picture.
   // One that's too long does too, and HENRY has to be fitted before the first paint.
-  for (const path of ['/', '/projects/wintrade/', '/creative/'])
-    expect((await requestsFor(page, path)).filter((url) => url.endsWith('.js'))).toEqual([]);
+  // Vercel's own, which counts visits, is the only file. It's async, so nothing waits for it.
+  for (const path of ['/', '/projects/wintrade/', '/creative/']) {
+    const files = (await requestsFor(page, path)).filter((url) => url.endsWith('.js')).map((url) => new URL(url).pathname);
+    expect(files, path).toEqual(['/_vercel/insights/script.js']);
+    expect(await page.evaluate(() => [...document.scripts].filter(({ src }) => src).map(({ async }) => async)), path).toEqual([true]);
+  }
 });
 
 test('only the formal side watches its pictures', async ({ page }) => {
