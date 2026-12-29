@@ -1,6 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import sharp from 'sharp';
 import { site } from '../../src/data/site';
+import { contrast } from '../../src/lib/contrast';
 
 const lines = site.greeting.slice(1);
 /** The brief's four, which stand for every shape of screen */
@@ -864,6 +866,36 @@ test.describe('the round', () => {
     await expectPhase(page, 'over');
     expect(await problems()).toEqual([]);
   });
+});
+
+test.describe('in a high contrast theme', () => {
+  test.skip(({ browserName }) => browserName === 'webkit', 'Safari has none');
+
+  /** What the screen shows at one place */
+  const colorAt = async (page: Page, x: number, y: number) => {
+    const { data } = await sharp(await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } })).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    return `#${data.toString('hex')}`;
+  };
+
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`a round can be played, in a ${colorScheme} one`, async ({ page }) => {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme });
+      await openWithClock(page);
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+      await play(page).click();
+      for (const shot of [1, 2, 3]) {
+        // Long enough for the letters and the dust to go
+        await page.clock.runFor(1_200);
+        const target = (await dot(page).boundingBox())!;
+        const middle = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+        const ground = await colorAt(page, middle.x, target.y - 8);
+        expect(contrast(await colorAt(page, middle.x, middle.y), ground), `target ${shot}`).toBeGreaterThanOrEqual(3);
+        const time = (await play(page).boundingBox())!;
+        expect(contrast(await colorAt(page, time.x + 12, time.y + time.height / 2), ground), `time bar, target ${shot}`).toBeGreaterThanOrEqual(3);
+        await page.mouse.click(middle.x, middle.y);
+        await expect(page.locator('[data-tally]')).toHaveText(`${shot} ${shot === 1 ? 'hit' : 'hits'}, 100%`);
+      }
+    });
 });
 
 test.describe('the result', () => {

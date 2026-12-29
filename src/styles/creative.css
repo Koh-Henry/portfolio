@@ -337,6 +337,18 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
 @media (max-width: 300px) {
   .bar nav { gap: 9px; font-stretch: 50%; }
 }
+/*
+ * A high contrast theme gives every text and border a color of its own, and takes away backgrounds and shadows. What's drawn
+ * with nothing else keeps them, in the theme's colors around the odd one. The slab and the last screen keep their own colors.
+ */
+@media (forced-colors: active) {
+  :root { --ground: Canvas; }
+  .track, .knob, .dot, .go i, .glass, .pips, .cover { forced-color-adjust: none; --g: Canvas; --i: CanvasText; }
+  .knob { --x: Canvas; }
+  .slab, .last > div { forced-color-adjust: none; }
+  .pill, .go { border: 2px solid; }
+  .acts .pill { border: 0; }
+}
 @media print {
   /* The words are readable on these colors, not on white */
   :root { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

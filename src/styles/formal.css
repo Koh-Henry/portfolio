@@ -208,9 +208,6 @@ td b { font-weight: 600; }
 .step-back { background: var(--card); }
 .step-on { background: var(--text); color: var(--page); }
 
-/* High contrast themes take away backgrounds and shadows, and these two are nothing else */
-.you, .meter { forced-color-adjust: none; }
-
 /* Without JavaScript, every part and its explanation */
 .every h3 { margin-top: 26px; font-size: 1.1875rem; font-weight: 500; }
 .every div { max-width: 36em; margin-top: 8px; }
@@ -310,4 +307,19 @@ td b { font-weight: 600; }
 @media (max-width: 340px) {
   .bar nav, .side { font-size: .9375rem; }
   .bar nav a, .side > button, .side > a { padding-inline: calc((100vw - 281px) / 10); }
+}
+/*
+ * A high contrast theme gives every text and border a color of its own, and takes away backgrounds and shadows. What's drawn
+ * with nothing else keeps them, in the theme's colors around the dot's. Grounds that hold text get an edge instead.
+ */
+@media (forced-colors: active) {
+  :root { --ground: Canvas; }
+  .bar::before, .sheet::before, .track, .knob, .stop, .last i, .toc i, .you, .meter, .follow, .step-on, .part button[aria-pressed='true'] { forced-color-adjust: none; --page: Canvas; --card: Canvas; --raised: Canvas; --text: CanvasText; --edge: CanvasText; --ring: CanvasText; }
+  .part button[aria-pressed='true'] { color: var(--text); }
+  .knob { box-shadow: 0 0 0 2px var(--page); }
+  .stop { box-shadow: 0 0 0 1.5px var(--ring); }
+  .glide, .card, .btn, .band, .next, .layer, .run .step-back { border: 1px solid; }
+  /* A border would move the words */
+  .bar nav a[aria-current] { forced-color-adjust: none; color: LinkText; background: none; box-shadow: inset 0 0 0 1px CanvasText; }
+  .glide.on ~ a[aria-current] { box-shadow: none; }
 }
