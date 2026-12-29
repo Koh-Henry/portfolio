@@ -1,7 +1,10 @@
 import { z } from 'astro/zod';
 import { contrast } from './contrast';
+import { curly } from './curly';
 
 const text = z.string().min(1);
+/** What a visitor reads */
+const words = text.transform(curly);
 const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "A color is written '#RRGGBB'");
 
 export const paletteSchema = z
@@ -18,16 +21,16 @@ export const paletteSchema = z
     }
   });
 
-const part = z.strictObject({ id: text, label: text, text });
+const part = z.strictObject({ id: text, label: words, text: words });
 
 export const diagramSchema = z
   .strictObject({
-    intro: z.array(text).min(1),
-    follow: text,
-    example: text,
+    intro: z.array(words).min(1),
+    follow: words,
+    example: words,
     start: text,
-    layers: z.array(z.strictObject({ name: text, parts: z.array(part).min(1).max(4) })).min(1),
-    steps: z.array(z.strictObject({ part: text, title: text, text })).min(1),
+    layers: z.array(z.strictObject({ name: words, parts: z.array(part).min(1).max(4) })).min(1),
+    steps: z.array(z.strictObject({ part: text, title: words, text: words })).min(1),
   })
   .superRefine((diagram, context) => {
     const problem = (path: PropertyKey[], message: string) => context.addIssue({ code: 'custom', path, message });
@@ -48,21 +51,22 @@ export type Diagram = z.infer<typeof diagramSchema>;
 export const projectSchema = <Image extends z.ZodType>(image: () => Image) =>
   z
     .strictObject({
-      title: text,
-      summary: text,
-      card: text,
-      line: text,
-      with: text.optional(),
-      when: text,
-      stack: z.array(text).min(1),
+      title: words,
+      summary: words,
+      card: words,
+      line: words,
+      with: words.optional(),
+      when: words,
+      stack: z.array(words).min(1),
       repo: z.url().optional(),
       order: z.number(),
       team: z.boolean(),
       palette: paletteSchema,
-      hero: z.strictObject({ src: image(), alt: text, focus: z.enum(['center', 'left']) }).optional(),
+      hero: z.strictObject({ src: image(), alt: words, focus: z.enum(['center', 'left']) }).optional(),
       front: image().optional(),
-      overview: z.array(text).min(1).max(2),
-      shortHeadings: z.record(z.string(), text).optional(),
+      overview: z.array(words).min(1).max(2),
+      // The keys are headings, and Markdown curls those
+      shortHeadings: z.record(words, words).optional(),
       diagram: diagramSchema,
       draft: z.boolean().default(false),
     })
@@ -74,11 +78,11 @@ export const projectSchema = <Image extends z.ZodType>(image: () => Image) =>
 export type Project = z.infer<ReturnType<typeof projectSchema>>;
 
 export const jobSchema = z.strictObject({
-  place: text,
-  role: text,
-  dates: text,
+  place: words,
+  role: words,
+  dates: words,
   order: z.number(),
-  line: text,
-  short: text,
-  shortLine: text,
+  line: words,
+  short: words,
+  shortLine: words,
 });

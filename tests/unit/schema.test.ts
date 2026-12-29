@@ -48,6 +48,33 @@ test.each(['title', 'summary', 'card', 'line', 'when', 'stack', 'order', 'team',
   (field) => expect(parse(omit(valid(), field)).success).toBe(false),
 );
 
+test('curls the words a visitor reads, and leaves names for code alone', () => {
+  const typed = "It's here";
+  const read = 'It’s here';
+  const { diagram, hero, ...project } = parse({
+    ...valid(),
+    ...Object.fromEntries(['title', 'summary', 'card', 'line', 'with', 'when'].map((field) => [field, typed])),
+    stack: [typed],
+    hero: { ...valid().hero, alt: typed },
+    overview: [typed],
+    shortHeadings: { [typed]: typed },
+    diagram: {
+      intro: [typed], follow: typed, example: typed, start: "it's",
+      layers: [{ name: typed, parts: [{ id: "it's", label: typed, text: typed }] }],
+      steps: [{ part: "it's", title: typed, text: typed }],
+    },
+  }).data!;
+  expect(project).toMatchObject({
+    title: read, summary: read, card: read, line: read, with: read, when: read, stack: [read], overview: [read], shortHeadings: { [read]: read },
+  });
+  expect(hero!.alt).toBe(read);
+  expect(diagram).toEqual({
+    intro: [read], follow: read, example: read, start: "it's",
+    layers: [{ name: read, parts: [{ id: "it's", label: read, text: read }] }],
+    steps: [{ part: "it's", title: read, text: read }],
+  });
+});
+
 test('refuses a misspelled field', () => expect(parse({ ...valid(), sumary: 'x' }).success).toBe(false));
 
 test('a project with no picture needs a front', () => {
@@ -71,5 +98,9 @@ describe('jobs', () => {
   const job = { place: 'A library', role: 'Developer', dates: 'Sep 2026 – now', order: 1, line: 'Pages.', short: 'Library', shortLine: 'Pages.' };
 
   test('accepts a complete job', () => expect(jobSchema.safeParse(job).success).toBe(true));
+  test('curls its words', () => {
+    const words = Object.fromEntries(Object.keys(job).filter((field) => field !== 'order').map((field) => [field, "It's"]));
+    expect(jobSchema.parse({ ...words, order: 1 })).toEqual({ ...Object.fromEntries(Object.keys(words).map((field) => [field, 'It’s'])), order: 1 });
+  });
   test.each(Object.keys(job))('refuses a job with no %s', (field) => expect(jobSchema.safeParse(omit(job, field)).success).toBe(false));
 });

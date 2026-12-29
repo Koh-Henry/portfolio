@@ -1,3 +1,5 @@
+import { allCurly } from '../lib/curly';
+
 export const site: {
   name: string;
   description: string;
@@ -8,7 +10,7 @@ export const site: {
   greeting: string[];
   seeking: string;
   facts: { label: string; text: string }[];
-} = {
+} = allCurly({
   name: 'Henry Koh',
   description: 'Software developer studying data science and CS at U of T. Projects, experience and resume.',
   email: 'henryybkoh@gmail.com',
@@ -27,4 +29,4 @@ export const site: {
     { label: 'Tools', text: 'PostgreSQL, Valkey, Git, Docker, GitHub Actions, Linux' },
     { label: 'I speak', text: 'English and Korean' },
   ],
-};
+});

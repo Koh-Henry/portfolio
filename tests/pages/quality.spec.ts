@@ -247,7 +247,7 @@ test('looks right when shared', async ({ page, request }) => {
     await expect(meta('og:title'), path).toHaveAttribute('content', title);
     await expect(meta('og:description'), path).toHaveAttribute('content', description);
     await expect(meta('og:image'), path).toHaveAttribute('content', `${origin}/share.png`);
-    await expect(meta('og:image:alt'), path).toHaveAttribute('content', site.greeting.join(' '));
+    await expect(meta('og:image:alt'), path).toHaveAttribute('content', 'Hi, I’m Henry. Software developer. Data science and CS at U of T');
     await expect(meta('twitter:card'), path).toHaveAttribute('content', 'summary_large_image');
     await expect(meta('robots'), path).toHaveCount(path === '/nope/' ? 1 : 0);
     if (path === '/nope/') await expect(meta('robots'), path).toHaveAttribute('content', 'noindex');
@@ -261,6 +261,56 @@ test('looks right when shared', async ({ page, request }) => {
   // A PNG says its width and height right after its signature
   expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630]);
   expect(bytes.length).toBeLessThan(100_000);
+});
+
+test('a tap on a control shows only its own press', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'WebKit only has this color on a real phone');
+  const controls = {
+    '/': '.switch, .contact, .copy',
+    '/creative/': '.switch, .pill, [data-go], [data-dot], .pips a, .slab',
+    '/projects/wintrade/': '.switch, .contact, .copy, .part button, .run button',
+  };
+  for (const [path, selector] of Object.entries(controls)) {
+    await page.goto(path);
+    const colors = await page.locator(selector).evaluateAll((all) => all.map((el) => [el.className, getComputedStyle(el).getPropertyValue('-webkit-tap-highlight-color')]));
+    expect(colors.length, path).toBeGreaterThanOrEqual(selector.split(',').length);
+    expect(colors.filter(([, color]) => color !== 'rgba(0, 0, 0, 0)'), path).toEqual([]);
+  }
+});
+
+test('every quotation mark and apostrophe is a curly one', async ({ page }) => {
+  for (const path of pages) {
+    await page.goto(path);
+    const straight = await page.evaluate(() => {
+      const found: string[] = [];
+      const check = (words: string | null | undefined, where: string) => {
+        if (/['"]/.test(words ?? '')) found.push(`${where}: ${words!.trim()}`);
+      };
+      const read = (root: Node) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          if (node instanceof Element) {
+            // The names of parts, what's written by the stylesheet, and share tags
+            for (const name of node.getAttributeNames())
+              if (/^(alt|title|placeholder|aria-(label|description|valuetext|roledescription)|data-(title|text|words|look))$/.test(name)) check(node.getAttribute(name), name);
+            if (node.matches('meta[content]:not([name="viewport"])')) check(node.getAttribute('content'), 'meta');
+            // With a script running, this holds plain text
+            if (node.matches('noscript')) read(new DOMParser().parseFromString(node.textContent!, 'text/html'));
+          } else if (!node.parentElement?.closest('script, style, noscript, code, pre')) check(node.textContent, 'text');
+        }
+      };
+      read(document);
+      const isWord = (value: unknown): value is string => typeof value === 'string';
+      const readAll = (value: unknown): void => {
+        if (isWord(value)) check(value, 'diagram');
+        else if (value && typeof value === 'object') Object.values(value).forEach(readAll);
+      };
+      document.querySelectorAll('script[type="application/json"]').forEach((data) => readAll(JSON.parse(data.textContent!)));
+      return found;
+    });
+    expect(straight, path).toEqual([]);
+  }
 });
 
 test.describe('gives away nothing private', () => {

@@ -17,7 +17,7 @@ const styleText = (page: Page) =>
 
 test('greets the visitor', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Hi, I'm Henry.");
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hi, I’m Henry.');
   await expect(page.getByText('Software developer', { exact: true })).toBeVisible();
   await expect(page.getByText('Data science and CS at U of T', { exact: true })).toBeVisible();
 });

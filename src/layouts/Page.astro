@@ -31,7 +31,7 @@ const address = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:description" content={description} />
     <meta property="og:image" content={new URL('/share.png', Astro.site)} />
     {/* The words in the picture */}
-    <meta property="og:image:alt" content={site.greeting.join(' ')} />
+    <meta property="og:image:alt" content={site.greeting.map((line) => line.replace(/\.$/, '')).join('. ')} />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {/* Hold the first paint until the whole page is there, so page transitions never see half of it */}

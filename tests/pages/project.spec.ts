@@ -8,7 +8,7 @@ const pages = {
   },
   'login-system': {
     title: 'Login System', facts: ['Jul – Sep 2026', 'Private'], next: 'WinTrade',
-    sections: ['Architecture', 'Overview', 'What failed first', "If it's broken into", 'Limits'],
+    sections: ['Architecture', 'Overview', 'What failed first', 'If it’s broken into', 'Limits'],
     ground: 'rgb(22, 40, 76)',
   },
   wintrade: {

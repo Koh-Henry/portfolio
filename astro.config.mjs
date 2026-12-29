@@ -1,5 +1,6 @@
 import { defineConfig, fontProviders } from 'astro/config';
 import { satteri } from '@astrojs/markdown-satteri';
+import { curlyHtml } from './src/lib/curly.ts';
 
 const local = (name, cssVariable, file, weight, fallback, stretch) => ({
   provider: fontProviders.local(), name, cssVariable, fallbacks: [fallback],
@@ -16,6 +17,12 @@ const framePictures = {
       if (picture?.tagName === 'img' && !others.length) context.setProperty(node, 'className', ['pic']);
     },
   },
+};
+
+// smartPunctuation leaves HTML in Markdown alone, and the tables are HTML
+const curlyTables = {
+  name: 'curly-tables',
+  raw: (node) => ({ type: 'raw', value: curlyHtml(node.value) }),
 };
 
 // Code that two pages share becomes a file of its own, and formal pages wait for no script file.
@@ -41,7 +48,7 @@ export default defineConfig({
     // the name before the first paint, in whatever font is there.
     build: { assetsInlineLimit: (file, content) => (file.endsWith('.js') ? content.length < 65_536 : undefined) },
   },
-  markdown: { processor: satteri({ hastPlugins: [framePictures], features: { smartPunctuation: false } }) },
+  markdown: { processor: satteri({ hastPlugins: [framePictures, curlyTables], features: { smartPunctuation: { quotes: true, dashes: false, ellipses: false } } }) },
   fonts: [
     local('EB Garamond', '--font-formal', '@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2', '400 800', 'serif'),
     local('Anybody', '--font-creative', '@fontsource-variable/anybody/files/anybody-latin-standard-normal.woff2', '100 900', 'sans-serif', '50% 150%'),
