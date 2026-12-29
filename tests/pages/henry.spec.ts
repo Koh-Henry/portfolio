@@ -455,6 +455,7 @@ test.describe('the round', () => {
     await expectPhase(page, 'over');
     await page.clock.runFor(5_000);
     await expect(page.locator('[data-accuracy]')).toHaveText('67%');
+    await expect(page.locator('[data-accuracy]')).toHaveCSS('fill', 'rgb(20, 20, 20)');
     await expect(page.locator('[data-score]')).toHaveText(/^2 hits, \d\.\d\d s each$/);
     await expect(page.getByRole('button', { name: 'Play again' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'See the real game' })).toHaveAttribute('href', '/projects/precision-arena/');
@@ -469,6 +470,44 @@ test.describe('the round', () => {
     await page.clock.runFor(6_000);
     await expect(page.locator('[data-accuracy]')).toHaveText('100%');
     await expect(page.locator('[data-score]')).toHaveText(/^1 hit, \d\.\d\d s each$/);
+  });
+
+  test('the number in the glass only counts up to the result, while the water swings past it', async ({ page }) => {
+    test.setTimeout(60_000); // the test clock is slow in WebKit
+    await openWithClock(page);
+    /** Finishes a round that starts on the first shot, and says what the glass showed from then on */
+    const finish = async (misses: number) => {
+      for (let i = 0; i < 2; i++) await shoot(dot(page));
+      for (let i = 0; i < misses; i++) await shoot(hero(page));
+      await page.evaluate(() => {
+        const [number, water] = ['.glass text', '.glass path'].map((part) => document.querySelector(part)!);
+        const seen: { number: number; water: number }[] = ((window as any).seen = []);
+        (window as any).watcher?.disconnect();
+        const watcher = ((window as any).watcher = new MutationObserver(() => {
+          const heights = [...water!.getAttribute('d')!.matchAll(/L[\d.]+ (-?[\d.]+)/g)].map(([, y]) => +y!);
+          seen.push({ number: parseInt(number!.textContent!), water: 100 - heights.reduce((sum, y) => sum + y, 0) / heights.length / 2 });
+        }));
+        watcher.observe(number!, { childList: true, characterData: true, subtree: true });
+      });
+      await page.clock.runFor(15_000);
+      await page.clock.runFor(6_000);
+      return page.evaluate(() => (window as any).seen as { number: number; water: number }[]);
+    };
+
+    await dot(page).click();
+    await finish(0);
+    await play(page).click();
+    // After 100%, a lower one
+    const seen = await finish(2);
+    const numbers = seen.map(({ number }) => number);
+    // The answer comes first, in case no frame is ever drawn
+    const counted = numbers.slice(numbers.indexOf(Math.min(...numbers)));
+    await expect(page.locator('[data-accuracy]')).toHaveText('50%');
+    expect(Math.max(...numbers)).toBe(50);
+    expect(counted[0]).toBeLessThan(10);
+    expect(counted).toEqual(counted.toSorted((a, b) => a - b));
+    expect(new Set(counted).size).toBeGreaterThan(10);
+    expect(Math.max(...seen.map(({ water }) => water))).toBeGreaterThan(55);
   });
 
   test('says so when nobody shoots', async ({ page }) => {

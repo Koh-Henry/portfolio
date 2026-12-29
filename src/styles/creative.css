@@ -122,7 +122,7 @@ main { container-type: inline-size; }
 .glass { --size: min(58cqw, 38dvh, 340px); flex: 0 1 var(--size); width: var(--size); min-height: 72px; }
 .glass path { fill: var(--o); }
 .glass > circle { fill: none; stroke: var(--i); stroke-width: 5; }
-.glass text { font-size: 54px; font-weight: 900; font-stretch: 80%; }
+.glass text { fill: var(--i); font-size: 54px; font-weight: 900; font-stretch: 80%; }
 
 @media (prefers-reduced-motion: reduce) {
   /* The letters stay where they are, so they can't be thrown, and a round has to hide them */

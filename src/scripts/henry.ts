@@ -418,6 +418,7 @@ function createGlass(svg: SVGElement) {
   const [water, text] = [svg.querySelector('path')!, svg.querySelector('text')!];
   let level: Spring = { value: 0, velocity: 0 };
   let goal = 0;
+  let counted = 0;
   let slosh = 0;
   let time = 0;
   let isPouring = false;
@@ -430,12 +431,15 @@ function createGlass(svg: SVGElement) {
       return `L${x} ${(top + Math.sin(x / 32 + time / 0.17) * height).toFixed(1)}`;
     });
     water.setAttribute('d', `M0 200${points.join('')}V200Z`);
-    text.textContent = `${Math.round(Math.max(0, Math.min(1, level.value)) * 100)}%`;
+    // The water swings past the result and back. The number only counts up to it.
+    counted = Math.max(counted, Math.min(goal, level.value));
+    text.textContent = `${Math.round(counted * 100)}%`;
   };
   const settle = () => {
     if (!isPouring) return;
     isPouring = false;
     level = { value: goal, velocity: 0 };
+    counted = 0;
     slosh = 0;
     paint();
   };
@@ -450,6 +454,7 @@ function createGlass(svg: SVGElement) {
       settle();
       isPouring = true;
       level = { value: 0, velocity: 0 };
+      counted = 0;
       slosh = 1;
       time = 0;
     },
