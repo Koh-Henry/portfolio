@@ -54,6 +54,8 @@ npm run build
 1. Put its picture in `src/assets/pictures`.
 2. Copy a file in `src/content/projects`, rename it and edit it. The file name becomes the address.
 
+A project without a picture has a drawing on its card instead. Make it a component like `LoginDrawing.astro`, and add it to `drawings` in `ProjectCard.astro`. The creative page still needs a picture, set as `front` in place of `hero`.
+
 Both front pages and the project pages pick it up. `order` sets where it comes, and `draft: true` hides it. A project needs a `## Limits` section, and a team project also needs `## Who built what`.
 
 Each job is one file too, in `src/content/experience`.
