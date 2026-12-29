@@ -319,7 +319,9 @@ td b { font-weight: 600; }
   :root { --ground: Canvas; }
   .bar::before, .sheet::before, .track, .knob, .stop, .last i, .toc i, .you, .meter, .follow, .step-on, .part button[aria-pressed='true'] { forced-color-adjust: none; --page: Canvas; --card: Canvas; --raised: Canvas; --text: CanvasText; --edge: CanvasText; --ring: CanvasText; }
   .part button[aria-pressed='true'] { color: var(--text); }
-  .knob { box-shadow: 0 0 0 2px var(--page); }
+  /* A picture of their color, because Firefox drops a plain one inside a link that has been visited */
+  .knob { background-image: linear-gradient(var(--dot) 0 0); box-shadow: 0 0 0 2px var(--page); }
+  .last i { background-image: linear-gradient(var(--po) 0 0); }
   .stop { box-shadow: 0 0 0 1.5px var(--ring); }
   .glide, .card, .btn, .band, .next, .layer, .run .step-back { border: 1px solid; }
   /* A border would move the words */

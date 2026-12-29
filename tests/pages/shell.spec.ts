@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { expect, test, type Page } from '@playwright/test';
 
 const sides = ['/', '/creative/'];
@@ -89,3 +90,27 @@ test('an unknown address gets a way back', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Missed.');
   await expect(page.getByRole('link', { name: 'Go to the main page' })).toHaveAttribute('href', '/');
 });
+
+for (const colorScheme of ['light', 'dark'] as const)
+  test(`the dots keep their colors in a high contrast theme, a ${colorScheme} one`, async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'Safari has none');
+    await page.emulateMedia({ forcedColors: 'active', colorScheme, reducedMotion: 'reduce' });
+    const dots = {
+      '/': { '.knob': [255, 181, 71], '.stop': [255, 181, 71] },
+      '/creative/': { '.knob': [233, 20, 94], '.dot': [233, 20, 94] },
+      '/projects/wintrade/': { '.knob': [255, 181, 71], '.band .last i': [255, 90, 54], '.next .last i': [255, 122, 26] },
+    };
+    // Twice, because a browser may draw a link that has been visited in another way
+    for (const [path, colors] of [...Object.entries(dots), ...Object.entries(dots)]) {
+      await page.goto(path);
+      await page.evaluate(() => document.fonts.ready);
+      for (const [selector, color] of Object.entries(colors)) {
+        const dot = page.locator(selector);
+        await dot.scrollIntoViewIfNeeded();
+        const { x, y, width, height } = (await dot.boundingBox())!;
+        const clip = { x: Math.floor(x + width / 2), y: Math.floor(y + height / 2), width: 1, height: 1 };
+        const pixel = [...(await sharp(await page.screenshot({ clip })).removeAlpha().raw().toBuffer())];
+        expect(pixel, `${path} ${selector}`).toEqual(color.map((part) => expect.closeTo(part, -1)));
+      }
+    }
+  });

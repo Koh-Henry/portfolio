@@ -347,7 +347,8 @@ article img { justify-self: center; width: 62cqw; height: auto; border-radius: 1
 @media (forced-colors: active) {
   :root { --ground: Canvas; }
   .track, .knob, .dot, .go i, .glass, .pips, .cover { forced-color-adjust: none; --g: Canvas; --i: CanvasText; }
-  .knob { --x: Canvas; }
+  /* A picture of its color, because Firefox drops a plain one inside a link that has been visited */
+  .knob { --x: Canvas; background-image: linear-gradient(var(--o) 0 0); }
   .slab, .last > div { forced-color-adjust: none; }
   .pill, .go { border: 2px solid; }
   .acts .pill { border: 0; }
