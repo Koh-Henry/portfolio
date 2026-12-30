@@ -240,6 +240,8 @@ test.describe('a link lands on its project', () => {
     await open(page, '/creative/#wintrade');
     const projects = await projectsOn(page);
     await goTo(page, 1);
+    // Safari takes a moment to save where the visitor is. Before that, a reload can take them to the top, on any page.
+    await page.waitForTimeout(1_000);
     await page.reload();
     await twoFrames(page);
     await settle(page);
@@ -581,6 +583,23 @@ test.describe('the side dots work', () => {
     const now = await look(page);
     await expectShows(page, projects[Math.round(now.place)]!);
     expect(now.place).toBeCloseTo(0, 1);
+  });
+
+  test("a click isn't counted as another visit", async ({ page }) => {
+    // Vercel's script reads a new address from the top of the site, not from this page. If that's another page, it counts a visit.
+    await page.addInitScript(() => {
+      const pushed: string[] = [];
+      Object.assign(window, { pushed });
+      const push = history.pushState.bind(history);
+      history.pushState = (state, unused, url) => {
+        pushed.push(new URL(url!, location.origin).pathname);
+        push(state, unused, url);
+      };
+    });
+    await open(page);
+    await dots(page).nth(1).click();
+    await expect(page).toHaveURL(/\/creative\/#/);
+    expect(await page.evaluate(() => (window as unknown as { pushed: string[] }).pushed)).toEqual(['/creative/']);
   });
 
   test('pressing the same one again adds nothing for Back to undo', async ({ page }) => {

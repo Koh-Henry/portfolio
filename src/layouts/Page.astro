@@ -234,6 +234,8 @@ const address = new URL(Astro.url.pathname, Astro.site);
     <Font cssVariable={`--font-${look}`} preload />
     <style is:inline set:html={look === 'formal' ? formalCss : creativeCss}></style>
     <slot name="head" />
+    {/* Counts visits, without cookies. Only Vercel has this file. The package for it does the same, but adds 1 KB to every page. */}
+    <script is:inline async src="/_vercel/insights/script.js"></script>
   </head>
   <body>
     <a class="skip" href="#top">Skip to content</a>
