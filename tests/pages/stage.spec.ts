@@ -240,6 +240,8 @@ test.describe('a link lands on its project', () => {
     await open(page, '/creative/#wintrade');
     const projects = await projectsOn(page);
     await goTo(page, 1);
+    // Safari takes a moment to save where the visitor is. Before that, a reload can take them to the top, on any page.
+    await page.waitForTimeout(1_000);
     await page.reload();
     await twoFrames(page);
     await settle(page);
