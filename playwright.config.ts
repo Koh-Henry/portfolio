@@ -15,7 +15,9 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   use: { baseURL },
   webServer: {
-    command: 'npm run preview -- --port 4321',
+    // Keep localhost for the site's canonical URLs. Firefox tries IPv4 first on Windows
+    // and can spend two seconds per fresh context reaching an IPv6-only preview.
+    command: 'npm run preview -- --host 127.0.0.1 --port 4321',
     url: baseURL,
     reuseExistingServer: !process.env.CI,
   },
