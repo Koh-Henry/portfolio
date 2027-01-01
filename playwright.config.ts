@@ -1,9 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // The one Node global used here, so Node's types aren't needed
-declare const process: { env: Record<string, string | undefined> };
+declare const process: { env: Record<string, string | undefined>; platform: string };
 
 const baseURL = 'http://localhost:4321';
+// Firefox on Windows can spend two seconds per context trying IPv4 before reaching
+// an IPv6-only preview. Keep localhost in the browser for the site's canonical URLs.
+const previewHost = process.platform === 'win32' ? ' --host 127.0.0.1' : '';
 // What a 1366 x 768 screen has left after the browser's own bars
 const laptop = { width: 1366, height: 650 };
 
@@ -15,7 +18,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   use: { baseURL },
   webServer: {
-    command: 'npm run preview -- --port 4321',
+    command: `npm run preview --${previewHost} --port 4321`,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
   },
